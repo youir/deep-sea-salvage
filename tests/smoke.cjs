@@ -14,23 +14,29 @@ const errors = [];
 
 async function session(browser, mobile, viewport) {
   const context = await browser.newContext({
-    viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
-    offline: true, locale: 'zh-CN'
+    viewport,
+    isMobile: mobile,
+    hasTouch: mobile,
+    deviceScaleFactor: mobile ? 2 : 1,
+    offline: true,
+    locale: 'zh-CN',
   });
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const prefix = mobile ? 'phone' : 'desktop';
-  const fail = message => errors.push(prefix + ' ' + message);
-  page.on('pageerror', error => fail(error.stack || error.message));
-  page.on('console', msg => { if (msg.type() === 'error') fail(msg.text()); });
-  page.on('requestfailed', req => fail(req.url().slice(0, 140) + ' ' + req.failure()?.errorText));
-  page.on('request', req => {
+  const fail = (message) => errors.push(prefix + ' ' + message);
+  page.on('pageerror', (error) => fail(error.stack || error.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') fail(msg.text());
+  });
+  page.on('requestfailed', (req) => fail(req.url().slice(0, 140) + ' ' + req.failure()?.errorText));
+  page.on('request', (req) => {
     if (/^https?:/i.test(req.url())) fail('离线页面请求网络 ' + req.url().slice(0, 140));
   });
 
   const state = () => page.evaluate(() => window.diveState());
-  const tick = ms => page.clock.runFor(ms);
-  const visible = selector => page.locator(selector).isVisible();
+  const tick = (ms) => page.clock.runFor(ms);
+  const visible = (selector) => page.locator(selector).isVisible();
   async function press(selector) {
     const target = page.locator(selector);
     if (mobile) await target.tap();
@@ -45,7 +51,7 @@ async function session(browser, mobile, viewport) {
     const problems = await page.evaluate(async () => {
       await document.fonts.ready;
       const issues = [];
-      if (![...document.fonts].some(f => f.family === 'DeepPixel' && f.status === 'loaded')) {
+      if (![...document.fonts].some((f) => f.family === 'DeepPixel' && f.status === 'loaded')) {
         issues.push('内嵌像素字体未加载');
       }
       const controls = ['h1', '#route', '#journal', '#pauseBtn', '#sound', '#drop', '#objective', '#shots'];
@@ -53,14 +59,25 @@ async function session(browser, mobile, viewport) {
       for (const id of controls) {
         const el = document.querySelector(id);
         const r = el.getBoundingClientRect();
-        if (!r.width || !r.height || r.left < -1 || r.top < -1 ||
-          r.right > innerWidth + 1 || r.bottom > innerHeight + 1) issues.push(id + ' 超出视口');
-        if (el.matches('button') && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) {
+        if (
+          !r.width ||
+          !r.height ||
+          r.left < -1 ||
+          r.top < -1 ||
+          r.right > innerWidth + 1 ||
+          r.bottom > innerHeight + 1
+        )
+          issues.push(id + ' 超出视口');
+        if (
+          el.matches('button') &&
+          !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        ) {
           issues.push(id + ' 被遮挡');
         }
       }
       const canvas = document.querySelector('#sea');
-      if (!(canvas.width && canvas.height && canvas.clientWidth && canvas.clientHeight)) issues.push('海面尺寸异常');
+      if (!(canvas.width && canvas.height && canvas.clientWidth && canvas.clientHeight))
+        issues.push('海面尺寸异常');
       return issues;
     });
     assert.deepEqual(problems, [], JSON.stringify(page.viewportSize()) + ' ' + problems.join('，'));
@@ -74,10 +91,19 @@ async function session(browser, mobile, viewport) {
       if (predicate(s)) return s;
       await tick(64);
     }
-    assert.fail(description + ' 超时。关卡 ' + (s.index + 1) + '，阶段 ' + s.phase +
-      '，钩位 ' + Math.round(s.x) + '，已放钩 ' + s.attempts);
+    assert.fail(
+      description +
+        ' 超时。关卡 ' +
+        (s.index + 1) +
+        '，阶段 ' +
+        s.phase +
+        '，钩位 ' +
+        Math.round(s.x) +
+        '，已放钩 ' +
+        s.attempts,
+    );
   }
-  const aim = x => waitFor(s => s.phase === 'aim' && Math.abs(s.x - x) <= 10, '等待钩位 ' + x);
+  const aim = (x) => waitFor((s) => s.phase === 'aim' && Math.abs(s.x - x) <= 10, '等待钩位 ' + x);
 
   async function checkPaused(button) {
     await press(button);
@@ -85,9 +111,10 @@ async function session(browser, mobile, viewport) {
     const before = await state();
     await tick(496);
     const after = await state();
-    for (const key of ['phase', 'x', 'y', 'attempts']) assert.equal(after[key], before[key], button + ' 未暂停 ' + key);
+    for (const key of ['phase', 'x', 'y', 'attempts'])
+      assert.equal(after[key], before[key], button + ' 未暂停 ' + key);
     await press('#closeBtn');
-    assert.ok(!await visible('#modal'));
+    assert.ok(!(await visible('#modal')));
     await tick(112);
     assert.notEqual((await state()).x, before.x, '关闭弹窗后应继续摆动');
   }
@@ -109,7 +136,7 @@ async function session(browser, mobile, viewport) {
       assert.equal((await state()).phase, 'down', '空格应能放钩');
       await press('#sea');
       assert.equal((await state()).attempts, 1, '回收前连点不重复计数');
-      await waitFor(s => s.phase === 'won', '桌面首关');
+      await waitFor((s) => s.phase === 'won', '桌面首关');
       await tick(512);
       assert.ok(await visible('#next'));
       await press('#next');
@@ -144,9 +171,9 @@ async function session(browser, mobile, viewport) {
         if ((await state()).magnet) await press('#magnet');
         await aim(x);
         await press('#drop');
-        const failed = await waitFor(p => p.phase === 'aim' && p.attempts === 1, '普通钩碰铁栅');
+        const failed = await waitFor((p) => p.phase === 'aim' && p.attempts === 1, '普通钩碰铁栅');
         assert.equal(failed.carrying, false);
-        assert.ok(!await visible('#modal'));
+        assert.ok(!(await visible('#modal')));
         await press('#magnet');
         assert.equal((await state()).magnet, true);
       }
@@ -159,7 +186,7 @@ async function session(browser, mobile, viewport) {
       }
       await press('#drop');
       assert.equal((await state()).phase, 'down');
-      const won = await waitFor(p => p.phase === 'won', '第 ' + (index + 1) + ' 关打捞');
+      const won = await waitFor((p) => p.phase === 'won', '第 ' + (index + 1) + ' 关打捞');
       assert.equal(won.attempts, index === 3 ? 2 : 1);
       await tick(512);
       assert.ok(await visible('#modal'), '通关应显示结算');
@@ -168,6 +195,35 @@ async function session(browser, mobile, viewport) {
       if (index === 4) {
         await capture('ending');
         await press('#finish');
+        await press('#challenge');
+        await press('#begin');
+        const firstRun = await state();
+        assert.equal(firstRun.round, 1);
+        assert.equal(firstRun.air, 3);
+        // 用目标位置减掉两层洋流造成的偏移；操作仍须经过实际按钮。
+        const level = firstRun.level;
+        const shift = level.flows.reduce((n, f) => n + ((f.bottom - f.top) * f.vx) / 340, 0);
+        await aim(level.target.x - shift);
+        await press('#drop');
+        await waitFor((p) => p.phase === 'won', '深渊第一层');
+        await press('#deeper');
+        const second = await state();
+        assert.equal(second.round, 2);
+        await capture('deep');
+        // 瞄准远离通道的另一侧，耗尽三格氧气，重试应保留同一海图。
+        const missX = second.level.bars[0].w + 55 > 210 ? 65 : 355;
+        for (let i = 1; i <= 3; i++) {
+          await aim(missX);
+          await press('#drop');
+          await waitFor((p) => p.phase === 'aim' && p.attempts === i, '氧气消耗');
+          assert.equal((await state()).air, 3 - i);
+        }
+        await press('#again');
+        assert.deepEqual((await state()).level, level);
+        assert.equal((await state()).air, 3);
+        await press('#pauseBtn');
+        await press('#leave');
+        console.log('深渊挑战通关、耗氧上浮和同图重试已通过');
       } else {
         await press('#next');
         if (index === 0) {
@@ -190,6 +246,7 @@ async function session(browser, mobile, viewport) {
     assert.match(await page.locator('#dialogBody').innerText(), /信标/);
     await press('#closeBtn');
     await press('#route');
+    assert.match(await page.locator('#challenge').innerText(), /最高 1 层/);
     const choices = page.locator('#modal [data-level]:enabled');
     assert.equal(await choices.count(), 5, '刷新后应保留全部关卡');
     await press('#modal [data-level]:enabled >> nth=0');
@@ -218,7 +275,7 @@ async function run() {
   }
 }
 
-run().catch(error => {
+run().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

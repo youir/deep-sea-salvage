@@ -182,3 +182,62 @@ test('非法时间增量不污染状态，正常摆动保持在 60 至 360 的�
   near(Math.min(...xs), 60, 0.02);
   near(Math.max(...xs), 360, 0.02);
 });
+
+test('深渊可按轮次和种子复现，独立重开不改变普通五关', () => {
+  const first = engine.challenge(1, 34);
+  first.drop();
+  first.step(2.4);
+  const replay = engine.challenge(1, 34);
+  assert.deepEqual(replay.state.level, first.state.level);
+  assert.equal(replay.state.attempts, 0);
+  assert.ok(Object.isFrozen(replay.state.level.target));
+  assert.notDeepEqual(engine.challenge(1, 35).state.level, replay.state.level);
+  assert.equal(levels.length, 5);
+  assert.equal(create(4).state.level, levels[4]);
+  for (const [round, seed] of [[0, 1], [-1, 0], [1.5, 1], [1, NaN], [2, 3.5]]) {
+    assert.throws(() => engine.challenge(round, seed), RangeError);
+  }
+});
+
+test('深渊不同轮次和种子均有解，只按声呐轨迹寻找下钩机会', () => {
+  const targets = new Set();
+  for (const round of [1, 2, 3, 6, 12, 13, 99, 10000]) {
+    for (const seed of [-2147483648, -5, 0, 1, 34, 20261223, 0xffffffff]) {
+      const game = engine.challenge(round, seed);
+      const { state } = game, { target, bars, flows, hint, depth } = state.level;
+      targets.add(target.x);
+      assert.equal(state.index, 4);
+      assert.equal(depth, 530 + 50 * round);
+      assert.ok(hint.length <= 12 && hint.length > 0);
+      assert.ok(target.x >= 95 && target.x <= 325 && target.y === 594);
+      assert.equal(bars.length, round < 3 ? 2 : 4);
+      for (const b of bars) {
+        assert.ok(b.x >= 0 && b.w > 0 && b.x + b.w <= 420);
+        assert.ok(b.y >= 335 && b.y + b.h <= 535);
+      }
+      assert.ok(flows[0].vx * flows[1].vx < 0);
+      assert.ok(flows[0].vx * engine.challenge(round + 1, seed).state.level.flows[0].vx < 0);
+      assert.ok(game.sonar());
+      assert.ok(game.toggleMagnet() && game.toggleMagnet());
+      // 以 30 Hz 测试完整摆动，找到足够靠近目标的直钩路径再实际发射。
+      let hit;
+      for (let frame = 0; frame < 150; frame++) {
+        const end = game.predict().at(-1);
+        if (end.y === target.y && Math.abs(end.x - target.x) <= 5) {
+          hit = end;
+          break;
+        }
+        game.step(1 / 30);
+      }
+      assert.ok(hit, '无可用路径 ' + round + '/' + seed);
+      assert.ok(game.drop());
+      game.step((hit.y - 277) / 340);
+      near(state.x, hit.x);
+      near(state.y, hit.y);
+      assert.ok(state.carrying);
+      game.step(1.5);
+      assert.equal(state.phase, 'won');
+    }
+  }
+  assert.ok(targets.size > 30, '目标位置应随种子和轮次变化');
+});
