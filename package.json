@@ -1,0 +1,14 @@
+{
+  "name": "deep-sea-salvage",
+  "version": "0.1.0",
+  "private": true,
+  "description": "深海打捞探险 · 明天的求救信号",
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "start": "node scripts/serve.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "build": "node scripts/build.cjs",
+    "smoke": "node tests/smoke.cjs"
+  },
+  "devDependencies": {"playwright": "1.64.1"}
+}

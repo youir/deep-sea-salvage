@@ -1,0 +1,14 @@
+.DS_Store
+node_modules/
+output/
+qa/
+dist/
+coverage/
+.env
+.env.*
+*.log
+*.zip
+*.pem
+*.key
+.playwright-cli/
+test-results/
