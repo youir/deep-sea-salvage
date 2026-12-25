@@ -76,6 +76,8 @@
       clears: 0,
       trips: 0,
       drafts: 0,
+      bestHaul: 0,
+      bestDepth: 0,
       levels: { gun: 0, fin: 0, tank: 0, lamp: 0, guard: 0, net: 0, ship: 0 },
       boat: false,
       area: 'shoal',
@@ -181,7 +183,8 @@
     const log = newLog();
     if (!v || typeof v !== 'object') return log;
     for (const id of Object.keys(prices)) log.levels[id] = natural(v.levels?.[id], prices[id].length);
-    for (const k of ['coins', 'clears', 'trips', 'revision']) log[k] = natural(v[k], Number.MAX_SAFE_INTEGER);
+    for (const k of ['coins', 'clears', 'trips', 'revision', 'bestHaul', 'bestDepth'])
+      log[k] = natural(v[k], Number.MAX_SAFE_INTEGER);
     log.unlocked = natural(v.unlocked, roomIds.length - 1);
     log.area = roomIds.slice(0, log.unlocked + 1).includes(v.area) ? v.area : 'shoal';
     log.collection = Object.keys(cargo).filter(
@@ -461,6 +464,17 @@
         });
       }
     }
+    // 上升暗流气泡柱：返航时切入可获得强力上浮推力，抵消重货减速。
+    const currents = [];
+    if (layout === 2) {
+      const cCount = tier === 0 ? 1 : 2;
+      for (let i = 0; i < cCount; i++) {
+        const cx = flip ? (i % 2 === 0 ? 338 : 82) : i % 2 === 0 ? 82 : 338;
+        const y2 = round(worldH - 220 - i * 240);
+        const y1 = max(250, y2 - (tier === 0 ? 170 : 260));
+        currents.push({ x: cx, y1, y2, w: 38 });
+      }
+    }
     const stashKind = tier >= 3 ? 'abyss' : mapRand() < 0.28 ? 'hidden' : 'royal';
     const hunt = {
       prized,
@@ -469,6 +483,7 @@
       boxes,
       platforms,
       patrols,
+      currents,
       train: [],
       bait: null,
       beast,
@@ -507,9 +522,16 @@
       shotAt: null,
       shake: 0,
       fx: '',
+      pops: [],
+      inCurrent: false,
+      maxY: 219,
       notice: '',
       until: 0,
     };
+    function pop(x, y, text, color = '#ffec93') {
+      s.pops.push({ x, y, text, color, at: s.t });
+      if (s.pops.length > 10) s.pops.shift();
+    }
     function light(p) {
       const dx = p.x - s.x,
         dy = p.y - s.y,
@@ -574,6 +596,7 @@
       beast.armor = max(0, beast.armor - hit);
       s.shake = interrupt || !beast.armor ? 1 : 0.55;
       s.fx = interrupt ? 'crit' : 'hit';
+      pop(beast.x, beast.y - 26, (interrupt ? '暴击打断 −' : '破甲 −') + hit, interrupt ? '#fff58a' : '#7ef3ff');
       if (!beast.armor) {
         retreat('stun', 3.4);
         note(interrupt ? '打断扑咬并击退！快趁机冲刺' : '击退成功！趁机返航或再拿一箱');
@@ -640,6 +663,12 @@
       const alertGain = (box.kind === 'plain' ? 14 : 40) + 22 * (hunt.train.length - 1);
       if (!hunt.delay) hunt.alert = min(100, hunt.alert + alertGain * (skill === 'brace' ? 0.75 : 1));
       const mul = haulMultiplier(hunt.train.length);
+      pop(
+        box.x,
+        box.y - 16,
+        '+' + box.value + (mul > 1 ? ' ×' + mul.toFixed(2) : ''),
+        mul > 1 ? '#ffe878' : '#a8fff2',
+      );
       note(
         cargo[box.kind][0] +
           '挂缆！' +
@@ -683,11 +712,13 @@
         const refill = min(cap, power.oxygen - s.o2);
         s.o2 += refill;
         s.ammo = 4;
+        pop(site.x, site.y - 20, '补氧 +' + refill.toFixed(1) + 's · 满弹', '#7dffea');
         note('热泉补氧 +' + refill.toFixed(1) + 's · 弹药已满');
       } else {
         retreat('stun', 4.2);
         beast.frozen = true;
         s.seen = boxes.map((n) => n.id);
+        pop(site.x, site.y - 20, '冰冻 4.2s · 显宝', '#9cf2ff');
         note('冻结巨兽 4.2s · 所有宝箱已显现');
       }
       return true;
@@ -701,7 +732,9 @@
         p.gone = true;
         const gain = skill === 'surge' ? 1.15 : 0.75;
         s.o2 = min(power.oxygen, s.o2 + gain);
-        if (pearls.filter((n) => n.gone).length % 3 === 0) s.ammo = min(4, s.ammo + 1);
+        const gotAmmo = pearls.filter((n) => n.gone).length % 3 === 0;
+        if (gotAmmo) s.ammo = min(4, s.ammo + 1);
+        pop(p.x, p.y - 10, gotAmmo ? '+' + gain.toFixed(1) + 's · +1弹' : '+' + gain.toFixed(1) + 's氧', '#80fff5');
       }
     }
     function hitPlatform(x, y, pad = 14) {
@@ -728,6 +761,7 @@
           s.o2 = max(0, s.o2 - 2.2);
           s.shake = 0.7;
           s.fx = 'alarm';
+          pop(s.x, s.y - 20, '触电 −2.2s氧', '#ff85b3');
           if (!hunt.delay) hunt.alert = min(100, hunt.alert + 28);
           note('撞到巡视电鳗！氧气 −2.2s · 惊动了大鱼');
           if (s.o2 < 1e-6) {
@@ -846,8 +880,14 @@
       while (left > 1e-7 && s.phase === 'dive') {
         const dt = min(1 / 60, left, s.o2),
           v = speed();
+        const inCurr = hunt.currents.some(
+          (c) => abs(s.x - c.x) <= c.w / 2 + 8 && s.y >= c.y1 && s.y <= c.y2,
+        );
+        s.inCurrent = inCurr;
+        // 切入上升暗流并向上游动时，获得强力上浮推力，抵消连拖重负！
+        const lift = inCurr && dy < 0 ? max(42, power.speed * 0.45) : 0;
         let x = limit(s.x + (dx / len) * v * dt, 49, 371),
-          y = limit(s.y + (dy / len) * v * dt, 149, worldH - 156);
+          y = limit(s.y + ((dy / len) * v - lift) * dt, 149, worldH - 156);
         // 遇到礁石平台时沿所在半边单调滑出，既产生地形绕路博弈，又绝不卡死震荡。
         const blk = hitPlatform(x, y);
         if (blk) {
@@ -875,6 +915,7 @@
         s.angle = atan2(y - s.y, x - s.x);
         s.x = x;
         s.y = y;
+        if (y > s.maxY) s.maxY = y;
         s.moving = true;
         moved = true;
         s.swam += elapsed;
@@ -983,6 +1024,11 @@
     const income = round(rawIncome * mul);
     const old = log.unlocked;
     const newRelics = [];
+    const reachedDepth = depthAt(log.area, s.maxY || s.y);
+    const newDepthRecord = reachedDepth > log.bestDepth;
+    if (newDepthRecord) log.bestDepth = reachedDepth;
+    const newHaulRecord = income > 0 && income > log.bestHaul;
+    if (newHaulRecord) log.bestHaul = income;
     if (items.length) log.clears++;
     for (const k of items) {
       if (!log.collection.includes(k)) {
@@ -1005,6 +1051,9 @@
       income,
       multiplier: mul,
       newRelics,
+      reachedDepth,
+      newHaulRecord,
+      newDepthRecord,
       opened: log.unlocked > old ? roomIds[log.unlocked] : '',
       cuts: s.cuts,
       shots: s.shots,

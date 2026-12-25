@@ -650,4 +650,36 @@ test('海底礁石平台可丝滑绕行，巡视电鳗左右巡游且触碰扣�
   assert.ok(g.move(1, 0, 0.05));
   assert.ok(o2Before - s.o2 >= 2.1, '撞到电鳗应扣氧');
   assert.ok(s.hunt.alert > alertBefore, '撞到电鳗应惊动大鱼');
+  assert.ok(s.pops.length > 0, '触电应产生水下飘字');
+});
+
+test('上升暗流提供上浮加速，结算正确刷新最深与单潜纪录', () => {
+  const log = prepared();
+  const g = L.create(log);
+  const { s } = g;
+  const curr = s.hunt.currents[0];
+  assert.ok(curr, '应生成上升暗流');
+  // 对比暗流外与暗流内向上游相同时间的位移
+  s.x = 210;
+  s.y = (curr.y1 + curr.y2) / 2;
+  const yOutBefore = s.y;
+  g.move(0, -1, 0.2);
+  const dyOut = yOutBefore - s.y;
+
+  s.x = curr.x;
+  s.y = (curr.y1 + curr.y2) / 2;
+  const yInBefore = s.y;
+  g.move(0, -1, 0.2);
+  const dyIn = yInBefore - s.y;
+  assert.ok(dyIn > dyOut * 1.25, '在上升暗流中向上游应明显加速');
+
+  // 结算后刷新最深深度与单潜最高金币
+  const g2 = L.create(log);
+  swim(g2, g2.s.hunt.boxes[0]);
+  swim(g2, g2.s.hunt.exit);
+  const rec = L.settle(log, g2.s);
+  assert.equal(rec.newHaulRecord, true);
+  assert.equal(rec.newDepthRecord, true);
+  assert.equal(log.bestHaul, rec.income);
+  assert.ok(log.bestDepth > 0);
 });

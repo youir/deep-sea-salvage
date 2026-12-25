@@ -71,6 +71,9 @@
     if (h.bait) spot(f, h.bait.x, h.bait.y, 70, '0,0,0', 0.9);
     for (const n of h.boxes) if (!n.gone && s.seen.includes(n.id)) spot(f, n.x, n.y, 69, '0,0,0', 0.86);
     for (const e of h.patrols || []) spot(f, e.x, e.y, 44, '0,0,0', 0.72);
+    for (const c of h.currents || []) {
+      for (let y = c.y1 + 20; y < c.y2; y += 64) spot(f, c.x, y, 42, '0,0,0', 0.45);
+    }
     spot(
       f,
       b.x,
@@ -197,6 +200,25 @@
       b = h.beast;
     ctx.save();
     ctx.translate(0, -camY);
+    // 绘制上升暗流气泡柱（返航快车道）
+    for (const c of h.currents || []) {
+      const grad = ctx.createLinearGradient(0, c.y2, 0, c.y1);
+      grad.addColorStop(0, 'rgba(92,245,235,0.03)');
+      grad.addColorStop(0.5, 'rgba(110,255,244,0.16)');
+      grad.addColorStop(1, 'rgba(140,255,250,0.02)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(round(c.x - c.w / 2), round(c.y1), c.w, round(c.y2 - c.y1));
+      const span = max(1, c.y2 - c.y1);
+      for (let i = 0; i < 12; i++) {
+        const f = (s.t * 0.9 + i / 12) % 1;
+        const by = round(c.y2 - f * span);
+        const bx = round(c.x + sin(s.t * 4 + i * 2.1) * (c.w * 0.32));
+        ctx.fillStyle = i % 3 === 0 ? '#d8ffff' : '#6ef5ea';
+        ctx.globalAlpha = 0.75 * sin(f * PI);
+        ctx.fillRect(bx - 1, by - 4, 2, 8);
+      }
+      ctx.globalAlpha = 1;
+    }
     // 绘制海底礁石平台 / 沉船断梁
     for (const p of h.platforms || []) {
       const x = round(p.x),
@@ -400,6 +422,15 @@
         ctx.fillStyle = i % 2 ? '#c4fff8' : '#7ae7f0';
         ctx.fillRect(bx, by, 3, 3);
       }
+      ctx.restore();
+    }
+    // 水下实时像素飘字（挂箱、补氧、暴击打断、触电）
+    for (const p of s.pops || []) {
+      const age = s.t - p.at;
+      if (age < 0 || age > 1.15) continue;
+      ctx.save();
+      ctx.globalAlpha = max(0, 1 - age / 1.15);
+      label(p.text, p.x, round(p.y - age * 34), p.color);
       ctx.restore();
     }
     ctx.restore();

@@ -311,10 +311,19 @@
         );
       })
       .join('');
+    const recordBar =
+      '<div class="cap">历史纪录 · 最深 ' +
+      log.bestDepth +
+      'm · 单潜最高 ' +
+      log.bestHaul +
+      ' 金币 · 成功 ' +
+      log.clears +
+      ' 潜</div>';
     popup(
       'vault',
       '打捞宝物与图鉴',
-      '<p class="cap">带回港自动兑换金币（去商店买永久升级）；每种宝物首次带回永久加属性。</p><div class="shop">' +
+      recordBar +
+        '<p class="cap">带回港自动兑换金币（去商店买永久升级）；每种宝物首次带回永久加属性。</p><div class="shop">' +
         rows +
         '</div>' +
         btn('back', '回船坞', 'gold full'),
@@ -388,21 +397,35 @@
         '</p>'
       : '';
     const mulTag = r.multiplier > 1 ? '<div class="cap">连拖 ' + r.items.length + ' 箱 · 贪心倍率 ×' + r.multiplier.toFixed(2) + '</div>' : '';
+    const recordTag =
+      r.newHaulRecord || r.newDepthRecord
+        ? '<p class="buff-note">★ 刷新纪录：' +
+          [
+            r.newHaulRecord ? '单潜最高 ' + r.income + ' 金币' : '',
+            r.newDepthRecord ? '最深下潜 ' + r.reachedDepth + 'm' : '',
+          ]
+            .filter(Boolean)
+            .join(' · ') +
+          '</p>'
+        : '';
     popup(
       'result',
       !r.safe ? '紧急上浮' : r.items.length ? '带宝返航' : '空舱返航',
       '<div class="cap">' +
         L.rooms[log.area] +
-        ' · 游动 ' +
+        ' · 最深 ' +
+        (r.reachedDepth || 0) +
+        'm · 游动 ' +
         r.swam.toFixed(1) +
         ' 秒 · 开枪 ' +
         r.shots +
         ' 次</div>' +
         (loot
-          ? '<div class="loot">' + loot + '</div>' + mulTag + '<big>+ ' + r.income + ' 金币</big>' + relicLine
+          ? '<div class="loot">' + loot + '</div>' + mulTag + '<big>+ ' + r.income + ' 金币</big>' + recordTag + relicLine
           : '<p>' +
             (r.safe ? '没有拖箱。试着游向灯下的宝箱。' : '本潜拖箱遗失，永久装备和已有金币保留。') +
-            '</p>') +
+            '</p>' +
+            recordTag) +
         '<p>' +
         (r.opened
           ? '新深海航线已开启 · ' + L.rooms[r.opened] + '（最大深度 ' + L.worlds[r.opened].maxDepth + 'm）'
@@ -486,7 +509,9 @@
             : s.ammo
               ? '最后一血！开枪或抛箱脱身'
               : '最后一血！抛尾箱引开巨兽'
-      : nearby
+      : s.inCurrent && cargo
+        ? '进入上升暗流！向上游可高速冲刺返航！'
+        : nearby
         ? {
             wreck: '已靠近密舱！点下方按钮、直接点密舱或按 E 撬开',
             vent: '已靠近热泉！点下方按钮、直接点热泉或按 E 补氧装弹',
