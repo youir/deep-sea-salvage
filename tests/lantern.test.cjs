@@ -600,9 +600,9 @@ test('首次开箱给 3 件，后续每潜只给 1 件，打捞图鉴永久涨�
   assert.ok(L.combo(log));
   // 连拖倍率验证
   assert.equal(L.haulMultiplier(1), 1);
-  assert.equal(L.haulMultiplier(2), 1.15);
-  assert.equal(L.haulMultiplier(3), 1.35);
-  assert.equal(L.haulMultiplier(4), 1.6);
+  assert.equal(L.haulMultiplier(2), 1.1);
+  assert.equal(L.haulMultiplier(3), 1.22);
+  assert.equal(L.haulMultiplier(4), 1.38);
   // 旧档无 drafts 字段但已有 clears > 0，迁移后不再重给 3 箱
   const legacy = L.normalize({ coins: 100, clears: 2, trips: 3, levels: { gun: 1 } });
   assert.equal(L.drawCount(legacy), 1);

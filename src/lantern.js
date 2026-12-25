@@ -15,16 +15,16 @@
   // 随海域进度逐步加深：浅湾单屏起步，后续海域纵向卷动下潜至 120m / 180m / 260m。
   const worlds = {
     shoal: { height: 760, maxDepth: 60, bonus: 1, boxes: 4, beastY: 459 },
-    vent: { height: 1080, maxDepth: 120, bonus: 1.2, boxes: 5, beastY: 640 },
-    ice: { height: 1380, maxDepth: 180, bonus: 1.4, boxes: 6, beastY: 820 },
-    trench: { height: 1720, maxDepth: 260, bonus: 1.7, boxes: 7, beastY: 1020 },
+    vent: { height: 1080, maxDepth: 120, bonus: 1.15, boxes: 5, beastY: 640 },
+    ice: { height: 1380, maxDepth: 180, bonus: 1.3, boxes: 6, beastY: 820 },
+    trench: { height: 1720, maxDepth: 260, bonus: 1.55, boxes: 7, beastY: 1020 },
   };
   const cargo = {
     plain: ['黄铜匣', 36, 'shell'],
-    signal: ['潮汐罗盘', 58, 'compass'],
-    royal: ['沉王金玺', 92, 'jade'],
-    hidden: ['日蚀金面', 156, 'eye'],
-    abyss: ['深渊圣灯', 228, 'lamp'],
+    signal: ['潮汐罗盘', 52, 'compass'],
+    royal: ['沉王金玺', 76, 'jade'],
+    hidden: ['日蚀金面', 118, 'eye'],
+    abyss: ['深渊圣灯', 168, 'lamp'],
   };
   // 打捞并首次带回对应宝物后，永久激活图鉴共鸣属性。
   const relicBuffs = {
@@ -36,13 +36,13 @@
   };
   const grades = ['普通', '精良', '稀有', '金色', '红色'];
   const prices = {
-    gun: [32, 85, 165, 290],
-    fin: [30, 78, 150, 260],
-    tank: [32, 82, 155, 270],
-    lamp: [28, 72, 138, 240],
-    guard: [48, 120, 220],
-    net: [45, 115, 210],
-    ship: [196],
+    gun: [36, 130, 320, 680],
+    fin: [34, 120, 290, 620],
+    tank: [32, 125, 310, 650],
+    lamp: [30, 110, 270, 580],
+    guard: [85, 240, 560],
+    net: [80, 220, 520],
+    ship: [420],
   };
   const names = {
     gun: '鱼枪',
@@ -148,11 +148,11 @@
     if (has('guard') && has('net')) return 'decoy';
     return 'scout';
   }
-  // 连拖越多风险越高，结算收益同步暴涨。
+  // 连拖越多风险越高，结算收益同步提升。
   function haulMultiplier(count) {
-    if (count >= 4) return 1.6;
-    if (count === 3) return 1.35;
-    if (count === 2) return 1.15;
+    if (count >= 4) return 1.38;
+    if (count === 3) return 1.22;
+    if (count === 2) return 1.1;
     return 1;
   }
   function collectionBonus(log) {
@@ -336,9 +336,9 @@
       const id = boxes.length,
         x = round(center + random() * 32 - 16),
         cy = round(y + random() * 26 - 13);
-      // 越深处的宝箱价值越高，浅层第一箱保持基础价，深层最高再加 35% 深度溢价。
+      // 越深处的宝箱价值越高，浅层第一箱保持基础价，深层最高再加 20% 深度溢价。
       const depthRatio = limit((cy - 330) / max(1, worldH - 490), 0, 1);
-      const val = round(cargo[kind][1] * world.bonus * (1 + depthRatio * 0.35));
+      const val = round(cargo[kind][1] * world.bonus * (1 + depthRatio * 0.2));
       boxes.push({
         id,
         x: flip ? 420 - x : x,
