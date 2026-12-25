@@ -127,13 +127,16 @@ test('神庙气孔补六秒氧气并装满鱼枪，补给不超过上限且每�
 
 test('冰柱可解咬、显露宝箱，冰冻倒计时刷新续接', () => {
   const log = prepared('ice', 1);
-  log.levels.tank = 3;
-  log.levels.fin = 2;
+  log.levels.tank = 4;
+  log.levels.fin = 4;
   const g = L.create(log);
   const { s } = g;
   // 先挂一箱，再游到冰柱附近模拟被巨兽咬住并刷新读档
   swim(g, s.hunt.boxes[0]);
-  swim(g, s.site);
+  for (let i = 0; i < 4 && !s.site.near; i++) {
+    if (s.phase === 'caught') g.force();
+    swim(g, s.site);
+  }
   assert.ok(s.site.near);
   s.phase = 'caught';
   s.hunt.beast.mode = 'chase';

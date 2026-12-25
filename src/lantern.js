@@ -26,6 +26,13 @@
     hidden: ['日蚀金面', 118, 'eye'],
     abyss: ['深渊圣灯', 168, 'lamp'],
   };
+  // 1.0.0 招牌机制：拖缆功能箱性格（每箱不仅值钱，还直接改变拖缆与断尾战术）
+  const traits = {
+    bomb: { name: '爆破', color: '#ff7a45', desc: '抛给大鱼直接引爆：破 2 甲并晕 5.2s' },
+    glow: { name: '辉光', color: '#7dfff2', desc: '自带大范围探照光圈，但更招大鱼' },
+    heavy: { name: '重宝', color: '#ffcf56', desc: '售价 ×1.45，负重按 1.8 箱计算' },
+    fragile: { name: '易碎', color: '#e2a8ff', desc: '无伤带回售价 ×1.4，受击碎裂降价' },
+  };
   // 打捞并首次带回对应宝物后，永久激活图鉴共鸣属性。
   const relicBuffs = {
     plain: { stat: 'oxygen', amount: 2, text: '氧气 +2s' },
@@ -371,26 +378,31 @@
     const path = layout === 1 ? paths[0] : paths[Math.floor(mapRand() * paths.length)];
     const skill = layout === 2 ? combo(log) : null;
     const boxes = [];
-    function chest(center, y, kind) {
+    function chest(center, y, kind, trait = '') {
       const id = boxes.length,
         x = round(center + random() * 32 - 16),
         cy = round(y + random() * 26 - 13);
       // 越深处的宝箱价值越高，浅层第一箱保持基础价，深层最高再加 20% 深度溢价。
       const depthRatio = limit((cy - 330) / max(1, worldH - 490), 0, 1);
-      const val = round(cargo[kind][1] * world.bonus * (1 + depthRatio * 0.2));
+      const traitMul = trait === 'heavy' ? 1.45 : trait === 'fragile' ? 1.4 : 1;
+      const val = round(cargo[kind][1] * world.bonus * (1 + depthRatio * 0.2) * traitMul);
       boxes.push({
         id,
         x: flip ? 420 - x : x,
         y: cy,
         kind,
+        trait,
+        cracked: false,
         gone: false,
         value: val,
       });
     }
-    chest(...path[0], 'plain');
-    chest(...path[1], 'signal');
-    chest(...path[2], random() < 0.2 ? 'hidden' : 'royal');
-    chest(...path[3], random() < 0.15 ? 'hidden' : 'royal');
+    const traitOrder = ['bomb', 'glow', 'heavy', 'fragile'];
+    const pickTrait = (idx) => (layout === 2 ? traitOrder[(Math.floor(mapRand() * 4) + idx) % 4] : '');
+    chest(...path[0], 'plain', '');
+    chest(...path[1], 'signal', layout === 2 ? 'glow' : '');
+    chest(...path[2], random() < 0.2 ? 'hidden' : 'royal', layout === 2 ? 'bomb' : '');
+    chest(...path[3], random() < 0.15 ? 'hidden' : 'royal', pickTrait(2));
     if (layout === 2 && world.boxes > 4) {
       const extra = world.boxes - 4;
       for (let i = 0; i < extra; i++) {
@@ -405,7 +417,7 @@
               : mapRand() < 0.45
                 ? 'hidden'
                 : 'royal';
-        chest(slot[0], slot[1], kind);
+        chest(slot[0], slot[1], kind, i === extra - 1 ? 'heavy' : pickTrait(i + 3));
       }
     }
     const basePearls = [
@@ -584,6 +596,7 @@
       usedCurrent: false,
       abandoned: false,
       shotAt: null,
+      blast: null,
       shake: 0,
       fx: '',
       pops: [],
@@ -614,8 +627,20 @@
       s.until = s.t + 1.85;
     }
     function speed() {
-      const weight = max(0, hunt.train.length - (skill === 'tide' ? 1 : 0));
+      const rawWeight = hunt.train.reduce((sum, n) => sum + (n.trait === 'heavy' ? 1.8 : 1), 0);
+      const weight = max(0, rawWeight - (skill === 'tide' ? 1 : 0));
       return power.speed / (1 + weight * power.drag);
+    }
+    function crackFragile() {
+      let cracked = 0;
+      for (const n of hunt.train) {
+        if (n.trait === 'fragile' && !n.cracked) {
+          n.cracked = true;
+          n.value = max(12, round(n.value * 0.65));
+          cracked++;
+        }
+      }
+      if (cracked) pop(s.x, s.y - 34, '易碎箱裂开！降价', '#e2a8ff');
     }
     function homeTime() {
       return max(0, dist(s, hunt.exit) - 39) / speed();
@@ -682,12 +707,24 @@
       if (!available() || !hunt.train.length || beast.mode === 'bait') return false;
       const decoy = skill === 'decoy' && s.cuts === 0;
       const last = decoy ? hunt.train.at(-1) : hunt.train.pop();
+      s.cuts++;
+      // 招牌战术：抛掉爆破箱直接炸伤并长晕大鱼！
+      if (last.trait === 'bomb' && !decoy) {
+        s.blast = { x: beast.x, y: beast.y, at: s.t };
+        beast.hitAt = s.t;
+        beast.armor = max(0, beast.armor - 2);
+        s.shake = 1;
+        s.fx = 'crit';
+        retreat('stun', 5.2);
+        pop(beast.x, beast.y - 26, '爆破反杀！晕 5.2s', '#ff8c42');
+        note('断尾引爆爆破箱！大鱼重创眩晕 5.2s！');
+        return true;
+      }
       hunt.bait = { ...last };
       if (decoy) {
         hunt.bait.fake = true;
         headTo(hunt.bait, beast, 50);
       }
-      s.cuts++;
       retreat('bait', 4.2);
       note(decoy ? '假饵生效 · 一箱都没丢！' : '抛掉' + cargo[last.kind][0] + '，巨兽转头了');
       return true;
@@ -728,11 +765,12 @@
       const alertGain = (box.kind === 'plain' ? 14 : 40) + 22 * (hunt.train.length - 1);
       if (!hunt.delay) hunt.alert = min(100, hunt.alert + alertGain * (skill === 'brace' ? 0.75 : 1));
       const mul = haulMultiplier(hunt.train.length);
+      const tInfo = box.trait && traits[box.trait] ? ' · ' + traits[box.trait].name : '';
       pop(
         box.x,
         box.y - 16,
-        '+' + box.value + (mul > 1 ? ' ×' + mul.toFixed(2) : ''),
-        mul > 1 ? '#ffe878' : '#a8fff2',
+        '+' + box.value + tInfo + (mul > 1 ? ' ×' + mul.toFixed(2) : ''),
+        box.trait && traits[box.trait] ? traits[box.trait].color : mul > 1 ? '#ffe878' : '#a8fff2',
       );
       note(
         cargo[box.kind][0] +
@@ -831,6 +869,7 @@
           e.cd = 2.6;
           s.shake = 0.7;
           s.fx = 'alarm';
+          crackFragile();
           if (e.kind === 'jelly') {
             s.o2 = max(0, s.o2 - 1.5);
             if (s.ammo > 0) s.ammo--;
@@ -868,6 +907,7 @@
         if (m.cd <= 0 && dist(s, m) < 30) {
           m.cd = 3;
           m.revealed = true;
+          crackFragile();
           s.o2 = max(0, s.o2 - 2.6);
           s.shake = 0.85;
           s.fx = 'alarm';
@@ -914,8 +954,11 @@
       if (beast.lunge <= 0 && beast.lungeRun <= 0) {
         beast.angle = atan2(tail.y - beast.y, tail.x - beast.x);
       }
+      const hasGlow = hunt.train.some((box) => box.trait === 'glow');
       const alertRate =
-        (8 + 13 * n + (s.boat ? 12 : 0) + tier * 5 + (d < 138 ? 68 : 0)) * (skill === 'brace' ? 0.75 : 1);
+        (8 + 13 * n + (s.boat ? 12 : 0) + tier * 5 + (d < 138 ? 68 : 0)) *
+        (skill === 'brace' ? 0.75 : 1) *
+        (hasGlow ? 1.2 : 1);
       hunt.alert = min(100, hunt.alert + dt * alertRate);
       if (hunt.alert < 100) {
         beast.mode = 'watch';
@@ -966,6 +1009,7 @@
         beast.lunge = 0;
         beast.lungeRun = 0;
         s.shake = 1;
+        crackFragile();
         if (hunt.echo) {
           hunt.echo = false;
           retreat('stun', 3.4);
@@ -1098,6 +1142,10 @@
         if (!Number.isInteger(old?.id) || !boxes[old.id]?.gone || hunt.train.some((n) => n.id === old.id))
           continue;
         const n = { ...boxes[old.id] };
+        if (n.trait === 'fragile' && old.cracked === true) {
+          n.cracked = true;
+          n.value = max(12, round(n.value * 0.65));
+        }
         put(n, old);
         hunt.train.push(n);
       }
@@ -1219,6 +1267,7 @@
     combo,
     combos,
     cargo,
+    traits,
     relicBuffs,
     collectionBonus,
     haulMultiplier,

@@ -67,8 +67,8 @@
     const h = s.hunt,
       b = h.beast;
     if (s.site?.seen) spot(f, s.site.x, s.site.y, 71, '0,0,0', s.site.opened ? 0.55 : 0.96);
-    for (const n of h.train) spot(f, n.x, n.y, 46, '0,0,0', 0.98);
-    if (h.bait) spot(f, h.bait.x, h.bait.y, 70, '0,0,0', 0.9);
+    for (const n of h.train) spot(f, n.x, n.y, n.trait === 'glow' ? 118 : 46, '0,0,0', 0.98);
+    if (h.bait) spot(f, h.bait.x, h.bait.y, h.bait.trait === 'glow' ? 115 : 70, '0,0,0', 0.92);
     for (const n of h.boxes) if (!n.gone && s.seen.includes(n.id)) spot(f, n.x, n.y, 69, '0,0,0', 0.86);
     for (const e of h.patrols || []) spot(f, e.x, e.y, 44, '0,0,0', 0.72);
     for (const c of h.currents || []) {
@@ -358,19 +358,29 @@
           ctx.fillRect(n.x, n.y - 4, 1, 9);
         }
       } else if (hypot(n.x - s.x, n.y - s.y) > 47) {
-        const title =
-          n.kind === 'signal' ? '罗盘' : n.kind === 'hidden' ? '金面' : n.kind === 'abyss' ? '圣灯' : '';
+        const traitObj = n.trait && Lantern.traits?.[n.trait];
+        const title = traitObj
+          ? traitObj.name
+          : n.kind === 'signal'
+            ? '罗盘'
+            : n.kind === 'hidden'
+              ? '金面'
+              : n.kind === 'abyss'
+                ? '圣灯'
+                : '';
         label(
           title + ' +' + n.value,
           n.x,
           n.y - 25,
-          n.kind === 'signal'
-            ? '#83fff2'
-            : n.kind === 'hidden'
-              ? '#f8adff'
-              : n.kind === 'abyss'
-                ? '#9ce8ff'
-                : undefined,
+          traitObj
+            ? traitObj.color
+            : n.kind === 'signal'
+              ? '#83fff2'
+              : n.kind === 'hidden'
+                ? '#f8adff'
+                : n.kind === 'abyss'
+                  ? '#9ce8ff'
+                  : undefined,
         );
       }
     }
@@ -407,6 +417,40 @@
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+    // 断尾爆破箱引爆冲击波
+    if (s.blast && s.t - s.blast.at < 0.42) {
+      const k = (s.t - s.blast.at) / 0.42;
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = '#ff6b35';
+      ctx.lineWidth = 7 * (1 - k * 0.5);
+      ctx.beginPath();
+      ctx.arc(s.blast.x, s.blast.y, 18 + k * 78, 0, PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#fff3a0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(s.blast.x, s.blast.y, 10 + k * 54, 0, PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 松手静止战术预判圈：显示当前氧气+负重能游到的最远半径
+    if (!s.moving && s.phase === 'dive' && h.train.length > 0) {
+      const rawW = h.train.reduce((sum, n) => sum + (n.trait === 'heavy' ? 1.8 : 1), 0);
+      const w = max(0, rawW - (s.skill === 'tide' ? 1 : 0));
+      const curSpd = s.power.speed / (1 + w * s.power.drag);
+      const range = s.o2 * curSpd;
+      const canReach = range >= max(0, hypot(s.x - h.exit.x, s.y - h.exit.y) - 39);
+      ctx.save();
+      ctx.strokeStyle = canReach ? 'rgba(126, 255, 240, 0.28)' : 'rgba(255, 118, 72, 0.48)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, min(range, 520), 0, PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
     if (b.hitAt != null && s.t - b.hitAt < 0.18) {

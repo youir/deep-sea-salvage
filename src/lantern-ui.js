@@ -402,7 +402,8 @@
     popup(
       game ? 'pause' : 'help',
       game ? '暂停探险' : '潜水手册',
-      '<p>拖动游泳，松手停下；或点目标自动游过去。越往深海潜，视野越暗、宝物越贵。</p>' +
+      '<p>拖缆功能箱（招牌战术）：宝箱带有「爆破」「辉光」「重宝」「易碎」性格！把爆破箱留在尾巴上，抛给大鱼能直接炸晕 5.2 秒；辉光箱照亮身后暗海；重宝极沉高价；易碎箱无伤带回大涨价。</p>' +
+        '<p>停手时间静止，并画出当前氧气的直飞可达圈，方便算好路线或借上升暗流冲刺返航。</p>' +
         '<p>连拖 2 / 3 / 4+ 箱返航，总收益享 ×1.10 / ×1.22 / ×1.38 贪心倍率！拖箱越多越慢，巨兽越凶。</p>' +
         '<p>巨兽追近时会发红蓄力扑咬！蓄力时开鱼枪可触发暴击打断（额外多破 1 甲）。</p>' +
         '<p>青色菱形是海底机关：密舱藏重宝，热泉补氧装弹，冰柱冻住巨兽并显露全图宝箱。</p>' +
@@ -520,7 +521,7 @@
         play('sonar');
       }
     } else if (cmd === 'siteAction' && g.useSite()) play('secret');
-    else if (cmd === 'cut' && g.cut()) play('nudge');
+    else if (cmd === 'cut' && g.cut()) play(g.s.fx === 'crit' ? 'crit' : 'nudge');
     else if (cmd === 'shoot' && g.fire()) play(g.s.fx === 'crit' ? 'crit' : 'boost');
     save();
     update();
@@ -638,7 +639,20 @@
     $('shoot').textContent = (lunging ? '打断 ×' : prime ? '强击 ×' : '鱼枪 ×') + s.ammo;
     $('shoot').classList.toggle('gold', lunging && s.ammo > 0);
     $('shoot').disabled = !s.ammo || blocked;
-    $('cut').textContent = fake ? '放假饵' : cargo ? '抛箱 −' + h.train.at(-1).value : '抛尾箱';
+    const tailBox = h.train.at(-1);
+    const tailBomb = !fake && tailBox?.trait === 'bomb';
+    $('cut').textContent = fake
+      ? '放假饵'
+      : tailBomb
+        ? '引爆尾箱!'
+        : tailBox?.trait === 'heavy'
+          ? '抛重宝减负'
+          : tailBox?.trait === 'glow'
+            ? '抛辉光诱敌'
+            : cargo
+              ? '抛箱 −' + tailBox.value
+              : '抛尾箱';
+    $('cut').classList.toggle('gold', tailBomb && b.mode !== 'bait');
     $('cut').disabled = !cargo || b.mode === 'bait';
     $('return').textContent = caught ? '保货 −1血' : home ? '停下' : '返航';
     $('return').disabled = caught && s.hp <= 1;

@@ -254,9 +254,13 @@ async function landmark({ page, tap, go, state, reload, tick, layout }) {
   await page.keyboard.press('e');
   assert.equal((await state()).run.site.opened, false);
 
-  // 冰渊先拿浅箱，再往深海冰柱游。
+  // 冰渊先拿浅箱，再往深海冰柱游（途中被咬则保货继续）。
   if (site.kind === 'ice') await go(hunt.boxes[0]);
-  const near = (await go(site)).run;
+  let near = (await go(site)).run;
+  for (let i = 0; i < 3 && !near.site.near && near.phase === 'caught'; i++) {
+    await tap('#return');
+    near = (await go(site)).run;
+  }
   assert.ok(near.site.near && near.site.seen);
   assert.ok(await button.isVisible());
   assert.equal(await button.getAttribute('data-kind'), site.kind);
@@ -316,8 +320,12 @@ async function landmark({ page, tap, go, state, reload, tick, layout }) {
     assert.equal(next.hunt.train.length, 0);
   } else if (site.kind === 'ice') {
     await tap('#return');
-    await tick(4800);
-    const done = await state();
+    let done = await state();
+    for (let i = 0; i < 36 && done.panel !== 'result'; i++) {
+      if (done.run?.phase === 'caught' || (!done.home && done.run?.phase === 'dive')) await tap('#return');
+      else await tick(300);
+      done = await state();
+    }
     assert.equal(done.panel, 'result');
     assert.ok(done.receipt.items.includes('plain'));
     assert.ok(done.log.coins >= near.hunt.train[0].value);

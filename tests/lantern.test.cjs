@@ -713,3 +713,34 @@ test('船坞悬赏达成自动发赏金并刷新，连拖>=2箱缺氧触发濒�
   assert.equal(r2.items.length, 1);
   assert.equal(r2.income, 36);
 });
+
+test('1.0 拖缆功能箱：爆破箱断尾反杀长晕、重宝箱加倍负重、易碎箱受击碎裂降价', () => {
+  const log = prepared();
+  const g = L.create(log);
+  const { s } = g;
+  // 爆破箱断尾引爆：大鱼眩晕 5.2s 且触发爆炸波
+  const bomb = s.hunt.boxes.find((b) => b.trait === 'bomb');
+  assert.ok(bomb, '应生成爆破箱');
+  s.hunt.train.push({ ...bomb, gone: true });
+  assert.ok(g.cut());
+  assert.equal(s.hunt.beast.mode, 'stun');
+  assert.equal(s.hunt.delay, 5.2);
+  assert.ok(s.blast, '爆破箱应产生爆炸冲击波');
+
+  // 重宝箱负重按 1.8 箱计算，速度比普通单箱更慢
+  const g2 = L.create(log);
+  g2.s.hunt.train.push({ ...g2.s.hunt.boxes[0], trait: '' });
+  const normalSpeed = g2.speed();
+  g2.s.hunt.train[0].trait = 'heavy';
+  assert.ok(g2.speed() < normalSpeed * 0.9, '重宝箱应比普通箱更沉');
+
+  // 易碎箱撞到巡视电鳗后碎裂降价
+  const g3 = L.create(log);
+  const eel = g3.s.hunt.patrols[0];
+  g3.s.hunt.train.push({ ...g3.s.hunt.boxes[0], trait: 'fragile', value: 100, cracked: false });
+  g3.s.x = eel.x - 10;
+  g3.s.y = eel.y;
+  g3.move(1, 0, 0.05);
+  assert.equal(g3.s.hunt.train[0].cracked, true);
+  assert.equal(g3.s.hunt.train[0].value, 65);
+});
