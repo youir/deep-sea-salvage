@@ -496,7 +496,7 @@
     c.save();
     c.imageSmoothingEnabled = false;
     c.translate(round(x), round(y) + round(1.5 * sin(q * 0.6)));
-    c.scale(2 * side, 2);
+    c.scale(1.5 * side, 1.5);
     c.rotate(pitch + (dizzy ? 0.16 * sin(q * 2) : 0));
     const b = brush(c),
       { l, d, o } = b;

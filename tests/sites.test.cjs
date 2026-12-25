@@ -64,7 +64,10 @@ test('四个海域的机关与箱位随深度递进，保持间距且换种子�
       assert.equal(site.kind, kind, where);
       assert.equal(hunt.boxes.length, world.boxes, where);
       assert.ok(distance(site, s) > 110, where);
-      assert.ok(site.x >= 49 && site.x <= 371 && site.y >= 149 && site.y <= world.height - 156, where);
+      assert.ok(
+        site.x >= 49 && site.x <= world.width - 49 && site.y >= 149 && site.y <= world.height - 156,
+        where,
+      );
       sites.add(site.x + ',' + site.y);
       for (const [j, box] of hunt.boxes.entries()) {
         depths[j].push(box.y);
@@ -182,7 +185,7 @@ test('空返和主动放弃都保留装备与地图，带宝返航才重抽，�
   const success = L.create(log);
   swim(success, success.s.hunt.boxes[0]);
   swim(success, success.s.hunt.exit);
-  assert.equal(L.settle(log, success.s).income, 36);
+  assert.equal(L.settle(log, success.s).income, 28);
   log = reload(log);
   assert.equal(log.bundle, null);
   assert.equal(log.clears, 1);
@@ -240,10 +243,10 @@ test('0.6 途中存档按原种子恢复箱位、珍珠和拖箱，结束后才�
     ],
   );
   assert.ok(s.pearls[0].gone);
-  assert.equal(restored.value(), 36);
+  assert.equal(restored.value(), 28);
   assert.equal(s.o2, 9);
   swim(restored, s.hunt.exit);
-  assert.equal(L.settle(log, s).income, 36);
+  assert.equal(L.settle(log, s).income, 28);
   assert.ok(L.draw(log, () => 0.9));
   assert.equal(L.create(log).s.site.kind, 'wreck');
 });

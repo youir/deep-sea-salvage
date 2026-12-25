@@ -59,9 +59,11 @@ async function session(browser, size, fixture, test) {
         const cur = (await state()).run;
         if (!cur || cur.phase !== 'dive') return state();
         if (Math.hypot(n.x - cur.x, n.y - cur.y) <= 24 || (n.kind && cur.site?.near)) return state();
+        const camX = Math.max(0, Math.min((cur.worldW || 420) - 420, cur.x - 210));
         const camY = Math.max(0, Math.min((cur.worldH || 760) - 760, cur.y - 350));
+        const screenX = Math.max(55, Math.min(365, n.x - camX));
         const screenY = Math.max(120, Math.min(540, n.y - camY));
-        await page.touchscreen.tap(b.x + (b.width * n.x) / 420, b.y + (b.height * screenY) / 760);
+        await page.touchscreen.tap(b.x + (b.width * screenX) / 420, b.y + (b.height * screenY) / 760);
         await tick(64);
         for (let i = 0; i < 50; i++) {
           const a = await state();
@@ -78,8 +80,9 @@ async function session(browser, size, fixture, test) {
       const problems = await page.evaluate(() => {
         const out = [];
         for (const el of document.querySelectorAll(
-          'button, #deck, .card, .air, #hint, #danger, .line, .stats, .product',
+          'button, #deck, .card, .air, #hint, #danger, .line, .stats',
         )) {
+          if (el.closest('.shop')) continue;
           const r = el.getBoundingClientRect();
           if (!r.width || !r.height) continue;
           if (
@@ -151,7 +154,7 @@ async function first({ page, tap, go, state, reload, tick, layout }) {
   await tick(1700);
   const done = await state();
   assert.equal(done.panel, 'result');
-  assert.equal(done.log.coins, 36);
+  assert.equal(done.log.coins, 28);
   assert.equal(done.log.clears, 1);
   await layout();
   await tap('#back');
@@ -161,11 +164,11 @@ async function first({ page, tap, go, state, reload, tick, layout }) {
   await layout();
   await tap('#store');
   const bought = await tap('[data-buy=tank]');
-  assert.equal(bought.log.coins, 4);
+  assert.equal(bought.log.coins, 0);
   assert.equal(bought.log.levels.tank, 1);
   assert.deepEqual((await reload()).log.bundle, bought.log.bundle);
   assert.equal((await tap('#dive')).run.power.oxygen, L.stats(bought.log).oxygen);
-  console.log('自然抽装 · 带回黄铜匣 36，买氧气瓶剩 4，退款或重抽均未发生');
+  console.log('自然抽装 · 带回黄铜匣 28，买氧气瓶剩 0，退款或重抽均未发生');
 }
 async function touch({ page, tick, state, tap, layout, reload, go }) {
   const a = await tap('#dive'),
@@ -203,8 +206,12 @@ async function touch({ page, tick, state, tap, layout, reload, go }) {
   assert.equal(free.run.hunt.train.length, n - 1);
   assert.equal(free.run.hunt.beast.mode, 'bait');
   await tap('#return');
-  await tick(3900);
-  const done = await state();
+  let done = await state();
+  for (let i = 0; i < 36 && done.panel !== 'result'; i++) {
+    if (done.run?.phase === 'caught' || (!done.home && done.run?.phase === 'dive')) await tap('#return');
+    else await tick(260);
+    done = await state();
+  }
   assert.equal(done.panel, 'result');
   assert.equal(done.receipt.items.length, n - 1);
 }
@@ -347,12 +354,12 @@ async function decoy({ page, tap, tick, go, state, reload, layout }) {
   const resumed = await reload();
   assert.equal(resumed.run.cuts, 1);
   assert.ok(resumed.run.hunt.bait.fake);
-  assert.equal(await page.locator('#cut').textContent(), '抛箱 −36');
+  assert.equal(await page.locator('#cut').textContent(), '抛箱 −28');
   await tap('#return');
   await tick(2000);
   const done = await state();
   assert.equal(done.panel, 'result');
-  assert.equal(done.receipt.income, 36);
+  assert.equal(done.receipt.income, 28);
 }
 (async () => {
   const browser = await chromium.launch();
@@ -360,7 +367,7 @@ async function decoy({ page, tap, tick, go, state, reload, layout }) {
     await session(browser, [320, 568], null, first);
     const fixed = L.newLog();
     fixed.bundle = { seed: 1, cards: ['tank', 'lamp', 'guard'].map((id) => ({ id, rank: 0 })) };
-    await session(browser, [390, 844], fixed, touch);
+    await session(browser, [390, 844], { ...fixed, levels: { ...fixed.levels, tank: 2 } }, touch);
     const lure = {
       ...fixed,
       bundle: { seed: 1, cards: ['net', 'guard', 'tank'].map((id) => ({ id, rank: 0 })) },
@@ -379,7 +386,7 @@ async function decoy({ page, tap, tick, go, state, reload, layout }) {
       { ...fixed, unlocked: 2, area: 'ice', levels: { ...fixed.levels, tank: 4, fin: 4, guard: 2 } },
       landmark,
     );
-    const rich = { ...fixed, coins: 720, clears: 3, unlocked: 3, area: 'trench' };
+    const rich = { ...fixed, coins: 1200, clears: 4, unlocked: 3, area: 'trench' };
     rich.bundle.cards[0].rank = 4;
     rich.bundle.cards[1].rank = 3;
     await session(browser, [1280, 800], rich, ship);

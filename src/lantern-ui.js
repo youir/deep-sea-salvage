@@ -151,6 +151,8 @@
     const top = ready ? Math.max(...ready.cards.map((c) => c.rank)) : -1;
     const totalRelics = Object.keys(L.cargo).length;
     const depth = L.worlds[log.area].maxDepth;
+    const weather = ready ? L.weathers[L.weatherOf(ready.seed, log.trips)] : null;
+    const gadgetInfo = log.gadget && L.gadgets[log.gadget] ? ' · 携带 ' + L.gadgets[log.gadget].name : '';
     const hint =
       log.unlocked === 0
         ? '带回罗盘解锁 120m 熔火神庙'
@@ -198,7 +200,7 @@
       '</small></button>' +
       (ready
         ? '<div class="buttons">' +
-          btn('store', '装备商店') +
+          btn('store', '商店/黑市') +
           btn('dive', log.boat ? '驾艇出航' : '潜水出发', 'gold primary') +
           '</div>'
         : '<div class="buttons">' +
@@ -208,74 +210,132 @@
       (top >= 3
         ? L.combos[skill]
         : ready
-          ? log.boat
-            ? '潜星号 · 载重高，噪声大 · 连拖最高 ×1.38'
-            : '连拖 2/3/4 箱收益 ×1.10 / ×1.22 / ×1.38'
-          : '先开补给箱，再用打捞金币买永久升级') +
+          ? (weather ? '海况：' + weather.name + '（' + weather.desc + '）' : '') + gadgetInfo
+          : '先开补给箱，再去商店买永久升级或黑市主动道具') +
       '</div>';
     V.icons(deck);
     sound();
     V.dock(clock, log);
   }
-  function shop(msg = '') {
+  let shopTab = 'perm';
+  function shop(msg = '', tab = shopTab) {
     if (!log.bundle || game) return;
+    shopTab = tab;
     const a = L.stats(log);
-    const rows = Object.keys(L.prices)
-      .map((id) => {
-        const l = log.levels[id],
-          cost = L.quote(log, id);
-        const b = L.stats({ ...log, levels: { ...log.levels, [id]: Math.min(l + 1, L.prices[id].length) } });
-        const desc = {
-          gun: ['攻击', a.atk, b.atk],
-          fin: ['游速', a.speed, b.speed],
-          tank: ['氧气', a.oxygen + 's', b.oxygen + 's'],
-          lamp: ['照距', a.light, b.light],
-          guard: ['生命', a.health, b.health],
-          net: ['吸距/减重', a.reach, b.reach],
-        }[id];
-        const ship = id === 'ship';
-        const locked = ship && log.clears < 2;
-        const info = ship
-          ? locked
-            ? '带宝返航 ' + log.clears + '/2 次解锁'
-            : l
-              ? log.boat
-                ? '噪声大，载重极高'
-                : '可切换驾驶'
-              : '生命 +2，氧气 +5s，游速 +14'
-          : desc[0] + ' ' + desc[1] + (cost ? ' → ' + desc[2] : ' (满级)');
-        const toggle = ship && l;
-        return (
-          '<div class="product">' +
-          icon(id, Math.min(2, l + 1)) +
-          '<div><b>' +
-          L.names[id] +
-          (ship ? '' : ' · ' + l + '/' + L.prices[id].length + '级') +
-          '</b><small>' +
-          info +
-          '</small></div>' +
-          '<button data-buy="' +
-          id +
-          '" ' +
-          (toggle || (!locked && cost && log.coins >= cost) ? 'class="gold"' : 'disabled') +
-          '>' +
-          (toggle ? (log.boat ? '改潜水' : '开潜艇') : cost ? coins(cost) : '满级') +
-          '</button></div>'
-        );
-      })
-      .join('');
+    const tabs =
+      '<div class="tabs">' +
+      btn('tabPerm', '永久装备', tab === 'perm' ? 'gold' : '') +
+      btn('tabMarket', '黑市道具' + (log.gadget ? ' ✓' : ''), tab === 'market' ? 'gold' : '') +
+      '</div>';
+    let body = '';
+    if (tab === 'perm') {
+      body = Object.keys(L.prices)
+        .map((id) => {
+          const l = log.levels[id] || 0,
+            cost = L.quote(log, id);
+          const b = L.stats({ ...log, levels: { ...log.levels, [id]: Math.min(l + 1, L.prices[id].length) } });
+          const desc = {
+            gun: ['攻击', a.atk, b.atk],
+            fin: ['游速', a.speed, b.speed],
+            tank: ['氧气', a.oxygen + 's', b.oxygen + 's'],
+            lamp: ['照距', a.light, b.light],
+            guard: ['生命', a.health, b.health],
+            net: ['吸距/减重', a.reach, b.reach],
+            winch: ['解锁一键调尾+减重', l + '级', l + 1 + '级'],
+          }[id];
+          const ship = id === 'ship' || id === 'abyssSub';
+          const reason = L.lockReason(log, id);
+          const locked = !!reason;
+          const info = locked
+            ? reason
+            : id === 'ship'
+              ? l
+                ? log.boat && !log.abyssCraft
+                  ? '正在驾驶潜星号'
+                  : '可切换驾驶'
+                : '生命 +2，氧气 +5s，低负重'
+              : id === 'abyssSub'
+                ? l
+                  ? log.abyssCraft
+                    ? '正在驾驶深渊号'
+                    : '可切换驾驶'
+                  : '生命 +4，氧 +12s，免疫电鳗！'
+                : desc[0] + ' ' + desc[1] + (cost ? ' → ' + desc[2] : ' (满级)');
+          const toggle = ship && l;
+          const iconId = id === 'winch' ? 'net' : id === 'abyssSub' ? 'ship' : id;
+          return (
+            '<div class="product">' +
+            icon(iconId, Math.min(2, l + 1)) +
+            '<div><b>' +
+            L.names[id] +
+            (ship ? '' : ' · ' + l + '/' + L.prices[id].length + '级') +
+            '</b><small>' +
+            info +
+            '</small></div>' +
+            '<button data-buy="' +
+            id +
+            '" ' +
+            (toggle || (!locked && cost && log.coins >= cost) ? 'class="gold"' : 'disabled') +
+            '>' +
+            (toggle
+              ? id === 'abyssSub'
+                ? log.abyssCraft
+                  ? '改潜水'
+                  : '开深渊号'
+                : log.boat && !log.abyssCraft
+                  ? '改潜水'
+                  : '开潜星号'
+              : cost
+                ? coins(cost)
+                : '满级') +
+            '</button></div>'
+          );
+        })
+        .join('');
+    } else {
+      const rCost = L.rerollCost(log);
+      const rerollRow =
+        '<div class="product"><div><b>黑市重铸骰</b><small>重新抽取本潜补给箱（地图不变，越抽越贵）</small></div>' +
+        '<button id="rerollBtn" ' +
+        (log.coins >= rCost ? 'class="gold"' : 'disabled') +
+        '>' +
+        coins(rCost) +
+        '</button></div>';
+      body =
+        rerollRow +
+        Object.entries(L.gadgets)
+          .map(([id, g]) => {
+            const owned = log.gadget === id;
+            return (
+              '<div class="product"><div><b>' +
+              g.name +
+              '</b><small>' +
+              g.desc +
+              '</small></div>' +
+              '<button data-gadget="' +
+              id +
+              '" ' +
+              (!owned && log.coins >= g.price ? 'class="gold"' : 'disabled') +
+              '>' +
+              (owned ? '已携带' : coins(g.price)) +
+              '</button></div>'
+            );
+          })
+          .join('');
+    }
     popup(
       'shop',
-      '装备商店',
-      '<div class="line"><small>永久提升 · 叠加图鉴共鸣 (' +
-        log.collection.length +
-        '/5)</small>' +
+      tab === 'perm' ? '装备商店' : '船坞黑市',
+      tabs +
+        '<div class="line"><small>' +
+        (tab === 'perm' ? '永久生效 · 叠加图鉴共鸣 (' + log.collection.length + '/5)' : '单潜消耗 · 下潜可携带 1 件黑市道具') +
+        '</small>' +
         coins(log.coins) +
         '</div><div class="shop">' +
-        rows +
+        body +
         '</div>' +
         '<div id="shopStatus" role="status">' +
-        (msg || '用打捞金币买永久升级，挑战更深海域') +
+        (msg || (tab === 'perm' ? '用打捞金币买永久升级，解锁涡轮绞盘与潜艇' : '挑一件顺手的黑市道具带下水！')) +
         '</div>' +
         btn('back', '回船坞', 'gold full'),
     );
@@ -521,6 +581,8 @@
         play('sonar');
       }
     } else if (cmd === 'siteAction' && g.useSite()) play('secret');
+    else if (cmd === 'gadgetBtn' && g.useGadget()) play('sonar');
+    else if (cmd === 'cycleBtn' && g.cycle()) play('ui');
     else if (cmd === 'cut' && g.cut()) play(g.s.fx === 'crit' ? 'crit' : 'nudge');
     else if (cmd === 'shoot' && g.fire()) play(g.s.fx === 'crit' ? 'crit' : 'boost');
     save();
@@ -605,9 +667,20 @@
       prime,
       fake,
       lunging,
+      s.gadgetUsed,
+      s.power.canCycle,
+      h.train.at(-1)?.id,
     ].join('/');
     if (lastHud === str) return;
     lastHud = str;
+    const gBtn = $('gadgetBtn');
+    const canGadget = !!(s.gadget && !s.gadgetUsed && L.gadgets[s.gadget]?.active);
+    gBtn.hidden = !canGadget;
+    if (canGadget) {
+      gBtn.textContent = L.gadgets[s.gadget].name + ' [Q]';
+      gBtn.className = 'gold';
+    }
+    $('cycleBtn').hidden = !(s.power.canCycle && cargo >= 2);
     $('place').textContent = L.rooms[log.area] + ' · ' + depth + 'm/' + s.maxDepth + 'm';
     const action = $('siteAction');
     action.hidden = !nearby;
@@ -670,8 +743,24 @@
         play(log.bundle.cards.some((c) => c.rank >= 3) ? 'win' : 'secret');
       }
     } else if (id === 'dive' && log.bundle && !game) launch();
-    else if (id === 'store') shop();
-    else if (id === 'bounties') bounties();
+    else if (id === 'store') shop('', 'perm');
+    else if (id === 'tabPerm') shop('', 'perm');
+    else if (id === 'tabMarket') shop('', 'market');
+    else if (id === 'rerollBtn' && panel === 'shop') {
+      if (L.reroll(log)) {
+        play('secret');
+        save();
+        dock(true);
+        shop('补给箱已重铸！', 'market');
+      }
+    } else if (d.gadget && panel === 'shop') {
+      if (L.buyGadget(log, d.gadget)) {
+        play('finish');
+        save();
+        dock();
+        shop('已装备黑市道具：' + L.gadgets[d.gadget].name, 'market');
+      }
+    } else if (id === 'bounties') bounties();
     else if (id === 'vault') vault();
     else if (id === 'route') route();
     else if (
@@ -686,15 +775,22 @@
     } else if (d.buy && panel === 'shop') {
       const k = d.buy;
       if (k === 'ship' && log.levels.ship) {
-        log.boat = !log.boat;
+        log.boat = !(log.boat && !log.abyssCraft);
+        log.abyssCraft = false;
         save();
         dock();
-        shop(log.boat ? '下一潜驾驶潜星号' : '下一潜使用潜水装备');
+        shop(log.boat ? '下一潜驾驶潜星号' : '下一潜使用潜水装备', 'perm');
+      } else if (k === 'abyssSub' && log.levels.abyssSub) {
+        log.abyssCraft = !log.abyssCraft;
+        log.boat = log.abyssCraft;
+        save();
+        dock();
+        shop(log.abyssCraft ? '下一潜驾驶深渊号极地潜艇！' : '下一潜使用潜水装备', 'perm');
       } else if (L.buy(log, k)) {
         play('finish');
         save();
         dock();
-        shop(L.names[k] + (k === 'ship' ? '已入坞，随时可换回潜水员' : '已升至 ' + log.levels[k] + ' 级'));
+        shop(L.names[k] + (k === 'ship' || k === 'abyssSub' ? '已入坞，随时可切换' : '已升至 ' + log.levels[k] + ' 级'), 'perm');
       }
     } else if (id === 'odds')
       popup(
@@ -731,7 +827,7 @@
     } else if (id === 'return' && home) {
       halt();
       update();
-    } else if (['cut', 'return', 'shoot', 'siteAction'].includes(id)) act(id);
+    } else if (['cut', 'return', 'shoot', 'siteAction', 'gadgetBtn', 'cycleBtn'].includes(id)) act(id);
   });
   modal.oncancel = (e) => {
     e.preventDefault();
@@ -740,9 +836,10 @@
   };
   function point(e) {
     const r = scene.getBoundingClientRect();
+    const camX = game ? V.cameraX(game.s) : 0;
     const camY = game ? V.cameraY(game.s) : 0;
     return {
-      x: ((e.clientX - r.left) * 420) / r.width,
+      x: ((e.clientX - r.left) * 420) / r.width + camX,
       y: ((e.clientY - r.top) * 760) / r.height + camY,
     };
   }
@@ -787,9 +884,19 @@
       keys.add(e.key);
       home = false;
       goal = null;
-    } else if (['Space', 'KeyR', 'KeyX', 'KeyE'].includes(e.code)) {
+    } else if (['Space', 'KeyR', 'KeyX', 'KeyE', 'KeyQ', 'KeyC'].includes(e.code)) {
       e.preventDefault();
-      if (!e.repeat) act({ Space: 'shoot', KeyX: 'cut', KeyR: 'return', KeyE: 'siteAction' }[e.code]);
+      if (!e.repeat)
+        act(
+          {
+            Space: 'shoot',
+            KeyX: 'cut',
+            KeyR: 'return',
+            KeyE: 'siteAction',
+            KeyQ: 'gadgetBtn',
+            KeyC: 'cycleBtn',
+          }[e.code],
+        );
     }
   });
   window.addEventListener('keyup', (e) => {

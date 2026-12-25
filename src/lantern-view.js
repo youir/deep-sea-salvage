@@ -14,6 +14,11 @@
     typeof window !== 'undefined' &&
     window.matchMedia &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function cameraX(s) {
+    const w = s?.worldW || 420;
+    if (w <= 420) return 0;
+    return max(0, min(w - 420, s.x - 210));
+  }
   function cameraY(s) {
     const h = s?.worldH || 760;
     if (h <= 760) return 0;
@@ -53,24 +58,24 @@
     }
     ctx.restore();
   }
-  function light(s, camY) {
+  function light(s, camX, camY) {
     const depthRatio = min(1, max(0, (s.y - 200) / max(400, (s.worldH || 760) - 320)));
     f.clearRect(0, 0, 420, 760);
-    f.fillStyle = depthRatio > 0.55 ? '#010614f5' : '#010919ee';
+    f.fillStyle = s.sonarLeft > 0 ? '#010a1ccc' : depthRatio > 0.55 ? '#010614f5' : '#010919ee';
     f.fillRect(0, 0, 420, 760);
     f.save();
-    f.translate(0, -camY);
+    f.translate(-camX, -camY);
     f.globalCompositeOperation = 'destination-out';
     // 黑暗中保留拖缆、发光鱼饵、已知目标和浮标，防止玩家分不清方向。
     spot(f, s.x, s.y, 112 - depthRatio * 14, '0,0,0', 0.87);
-    spot(f, 210, 165, 107, '0,0,0', 0.63);
+    spot(f, s.hunt.exit.x, s.hunt.exit.y, 107, '0,0,0', 0.63);
     const h = s.hunt,
       b = h.beast;
     if (s.site?.seen) spot(f, s.site.x, s.site.y, 71, '0,0,0', s.site.opened ? 0.55 : 0.96);
     for (const n of h.train) spot(f, n.x, n.y, n.trait === 'glow' ? 118 : 46, '0,0,0', 0.98);
     if (h.bait) spot(f, h.bait.x, h.bait.y, h.bait.trait === 'glow' ? 115 : 70, '0,0,0', 0.92);
     for (const n of h.boxes) if (!n.gone && s.seen.includes(n.id)) spot(f, n.x, n.y, 69, '0,0,0', 0.86);
-    for (const e of h.patrols || []) spot(f, e.x, e.y, 44, '0,0,0', 0.72);
+    for (const e of h.patrols || []) spot(f, e.x, e.y, s.sonarLeft > 0 ? 72 : 44, '0,0,0', s.sonarLeft > 0 ? 0.95 : 0.72);
     for (const c of h.currents || []) {
       for (let y = c.y1 + 20; y < c.y2; y += 64) spot(f, c.x, y, 42, '0,0,0', 0.45);
     }
@@ -78,9 +83,9 @@
       f,
       b.x,
       b.y,
-      b.lunge > 0 || b.lungeRun > 0 ? 155 : 131,
+      b.lunge > 0 || b.lungeRun > 0 ? 150 : 120,
       '0,0,0',
-      b.mode === 'sleep' ? 0.4 : b.mode === 'watch' ? 0.72 : 1,
+      s.sonarLeft > 0 ? 1 : b.mode === 'sleep' ? 0.4 : b.mode === 'watch' ? 0.72 : 1,
     );
     f.translate(s.x, s.y);
     f.rotate(s.angle);
@@ -98,7 +103,7 @@
     f.restore();
     ctx.drawImage(layer, 0, 0);
     ctx.save();
-    ctx.translate(0, -camY);
+    ctx.translate(-camX, -camY);
     ctx.globalCompositeOperation = 'screen';
     ctx.translate(s.x, s.y);
     ctx.rotate(s.angle);
@@ -134,37 +139,39 @@
     ctx.fillStyle = color;
     ctx.fillText(str, x, y);
   }
-  function depthRail(s, camY) {
-    const h = s.worldH || 760;
-    if (h <= 760) return;
-    const x = 406,
-      top = 128,
-      span = 470;
-    const pct = (y) => top + min(1, max(0, (y - 165) / max(1, h - 321))) * span;
-    ctx.save();
-    ctx.fillStyle = '#041226b8';
-    ctx.fillRect(x - 4, top - 6, 8, span + 12);
-    ctx.fillStyle = '#295773';
-    ctx.fillRect(x - 1, top, 2, span);
-    // 浮标绿点
-    ctx.fillStyle = '#7dffea';
-    ctx.fillRect(x - 3, top - 2, 6, 4);
-    // 巨兽红点
-    const by = pct(s.hunt.beast.y);
-    ctx.fillStyle = s.hunt.beast.mode === 'chase' ? '#ff4a4a' : '#d96c60';
-    ctx.fillRect(x - 3, round(by) - 2, 6, 5);
-    // 玩家金点
-    const py = pct(s.y);
-    ctx.fillStyle = '#ffe57a';
-    ctx.fillRect(x - 4, round(py) - 3, 8, 6);
-    ctx.restore();
-    // 浮标在屏外时，顶部显示返航方向与距离。
-    if (camY > 110) {
+  function depthRail(s, camX, camY) {
+    const h = s.worldH || 760,
+      w = s.worldW || 420;
+    if (h > 760) {
+      const x = 406,
+        top = 128,
+        span = 470;
+      const pct = (y) => top + min(1, max(0, (y - 165) / max(1, h - 321))) * span;
+      ctx.save();
+      ctx.fillStyle = '#041226b8';
+      ctx.fillRect(x - 4, top - 6, 8, span + 12);
+      ctx.fillStyle = '#295773';
+      ctx.fillRect(x - 1, top, 2, span);
+      ctx.fillStyle = '#7dffea';
+      ctx.fillRect(x - 3, top - 2, 6, 4);
+      const by = pct(s.hunt.beast.y);
+      ctx.fillStyle = s.hunt.beast.mode === 'chase' ? '#ff4a4a' : '#d96c60';
+      ctx.fillRect(x - 3, round(by) - 2, 6, 5);
+      const py = pct(s.y);
+      ctx.fillStyle = '#ffe57a';
+      ctx.fillRect(x - 4, round(py) - 3, 8, 6);
+      ctx.restore();
+    }
+    // 浮标滚出视口外时，顶部显示带左右方向的返航指引。
+    const ex = s.hunt.exit.x - camX,
+      ey = s.hunt.exit.y - camY;
+    if (ey < 65 || ex < 20 || ex > 400) {
       const m = Lantern.depthAt(s.mods.biome, s.y);
+      const arrow = ex < 150 ? '↖' : ex > 270 ? '↗' : '▲';
       const pulse = 0.72 + 0.28 * sin(s.t * 6);
       ctx.save();
       ctx.globalAlpha = pulse;
-      label('▲ 浮标 ' + m + 'm', 210, 114, '#8effef');
+      label(arrow + ' 浮标 ' + m + 'm', 210, 114, '#8effef');
       ctx.restore();
     }
   }
@@ -184,13 +191,13 @@
     ctx.fillRect(0, 0, 420, 760);
   }
   function scene(s, goal) {
-    const camY = cameraY(s);
+    const camX = cameraX(s),
+      camY = cameraY(s);
     const sx = !reduceMotion() && s.shake > 0.01 ? (sin(s.t * 97) * 6 * s.shake) : 0;
     const sy = !reduceMotion() && s.shake > 0.01 ? (cos(s.t * 113) * 6 * s.shake) : 0;
     ctx.save();
     ctx.translate(round(sx), round(sy));
     DrownedArt.draw(ctx, s);
-    // 随深度叠加深海暗压层，越往下潜越阴沉压迫。
     if (camY > 0) {
       const dark = min(0.45, (camY / max(1, (s.worldH || 760) - 760)) * 0.45);
       ctx.fillStyle = 'rgba(2,6,20,' + dark.toFixed(3) + ')';
@@ -199,7 +206,7 @@
     const h = s.hunt,
       b = h.beast;
     ctx.save();
-    ctx.translate(0, -camY);
+    ctx.translate(-camX, -camY);
     // 绘制上升暗流气泡柱（返航快车道）
     for (const c of h.currents || []) {
       const grad = ctx.createLinearGradient(0, c.y2, 0, c.y1);
@@ -312,9 +319,9 @@
     }
     HuntArt.draw(ctx, s);
     ctx.restore();
-    light(s, camY);
+    light(s, camX, camY);
     ctx.save();
-    ctx.translate(0, -camY);
+    ctx.translate(-camX, -camY);
     if (s.site && !s.site.opened) {
       const { x, y, seen, kind, near } = s.site;
       if (!seen) {
@@ -540,7 +547,7 @@
     }
     ctx.restore();
     dangerVignette(s);
-    depthRail(s, camY);
+    depthRail(s, camX, camY);
     ctx.restore();
   }
   function icons(base) {
@@ -565,5 +572,5 @@
       } else DiverArt.icon(c, id, Number(el.dataset.level) || 1);
     }
   }
-  window.LanternView = { dock, scene, icons, cameraY };
+  window.LanternView = { dock, scene, icons, cameraX, cameraY };
 })();

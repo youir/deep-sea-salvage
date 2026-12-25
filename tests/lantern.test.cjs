@@ -33,7 +33,10 @@ function swim(g, p) {
 function pursuit(log = prepared()) {
   const g = L.create(log),
     h = g.s.hunt;
-  for (const i of [0, 1, 3]) swim(g, h.boxes[i]);
+  swim(g, h.boxes[0]);
+  swim(g, h.boxes[1]);
+  swim(g, h.beast);
+  for (let i = 0; i < 30 && g.s.phase === 'dive'; i++) g.move(i % 2 ? 1 : -1, 0, 0.2);
   assert.equal(g.s.phase, 'caught');
   assert.deepEqual(
     h.train.map((n) => n.kind),
@@ -105,10 +108,16 @@ test('商店按报价扣款，出发后禁买，满级、非法商品和资金�
   assert.equal(L.buy(log, 'fin'), false);
   L.draw(log, () => 0.5);
   const bundle = copy(log.bundle);
-  for (const id of ['gun', 'fin', 'tank', 'lamp', 'guard', 'net', 'ship']) {
-    if (id === 'ship') {
+  for (const id of ['gun', 'fin', 'tank', 'lamp', 'guard', 'net', 'winch', 'ship', 'abyssSub']) {
+    if (id === 'winch') {
       assert.equal(L.buy(log, id), false);
-      log.clears = 2;
+      log.clears = 3;
+    } else if (id === 'ship') {
+      assert.equal(L.buy(log, id), false);
+      log.clears = 4;
+    } else if (id === 'abyssSub') {
+      assert.equal(L.buy(log, id), false);
+      log.unlocked = 2;
     }
     for (const price of L.prices[id]) {
       assert.equal(L.quote(log, id), price);
@@ -161,7 +170,7 @@ test('牵引器可隔更远挂缆，换船提升生命并减轻载货减速', ()
   const base = L.create(log);
   log.bundle.cards[0] = { id: 'net', rank: 2 };
   const net = L.create(log);
-  log.clears = 2;
+  log.clears = 4;
   log.coins = L.quote(log, 'ship');
   assert.ok(L.buy(log, 'ship'));
   const boat = L.create(log);
@@ -478,7 +487,10 @@ test('金色标出一处高价箱，红色仅第一次被咬自动脱险，刷�
     assert.ok(s.seen.includes(h.prized));
     assert.equal(h.boxes[h.prized].value, Math.max(...h.boxes.map((n) => n.value)));
     assert.equal(h.echo, rank === 4);
-    for (const id of [0, 1, 3]) swim(g, h.boxes[id]);
+    swim(g, h.boxes[0]);
+    swim(g, h.beast);
+    for (let i = 0; i < 40 && s.phase === 'dive' && (rank === 3 || h.echo); i++)
+      g.move(i % 2 ? 1 : -1, 0, 0.2);
     if (rank === 3) assert.equal(s.phase, 'caught');
     else {
       assert.equal(h.echo, false);
@@ -488,8 +500,8 @@ test('金色标出一处高价箱，红色仅第一次被咬自动脱险，刷�
       assert.equal(s.hp, s.power.health);
       const continued = L.create(reload(log, s));
       assert.equal(continued.s.hunt.echo, false);
-      for (let i = 0; i < 5 && continued.s.phase === 'dive'; i++)
-        swim(continued, { x: i % 2 ? 320 : 70, y: 415 });
+      for (let i = 0; i < 60 && continued.s.phase === 'dive'; i++)
+        continued.move(i % 2 ? 1 : -1, 0, 0.2);
       assert.equal(continued.s.phase, 'caught');
     }
   }
@@ -544,9 +556,9 @@ test('贝甲片搭配磁吸钩可用一次假饵，读档不重置，第二次�
   const g = L.create(log);
   assert.equal(g.cut(), false);
   swim(g, g.s.hunt.boxes[0]);
-  assert.equal(g.value(), 36);
+  assert.equal(g.value(), 28);
   assert.ok(g.cut());
-  assert.equal(g.value(), 36);
+  assert.equal(g.value(), 28);
   assert.equal(g.s.hunt.bait.fake, true);
   assert.ok(distance(g.s.hunt.train[0], g.s.hunt.bait) > 30);
   const other = L.create(reload(log, g.s));
@@ -573,7 +585,7 @@ test('5000 次新档直游灯下第一箱再返港，普通装备也能避开巨
     swim(g, g.s.hunt.boxes[0]);
     swim(g, g.s.hunt.exit);
     assert.equal(g.s.phase, 'home', 'seed=' + log.bundle.seed);
-    assert.equal(L.settle(log, g.s).income, 36);
+    assert.equal(L.settle(log, g.s).income, 28);
   }
 });
 
@@ -589,7 +601,7 @@ test('首次开箱给 3 件，后续每潜只给 1 件，打捞图鉴永久涨�
   swim(g1, g1.s.hunt.boxes[0]);
   swim(g1, g1.s.hunt.exit);
   const r1 = L.settle(log, g1.s);
-  assert.equal(r1.income, 36);
+  assert.equal(r1.income, 28);
   assert.deepEqual(r1.newRelics, ['plain']);
   // 图鉴激活黄铜匣：永久氧气 +2s
   assert.equal(L.stats(log).oxygen, baseO2 + 2);
@@ -661,8 +673,10 @@ test('上升暗流提供上浮加速，结算正确刷新最深与单潜纪录',
   const { s } = g;
   const curr = s.hunt.currents[0];
   assert.ok(curr, '应生成上升暗流');
+  s.hunt.platforms.length = 0;
+  for (const b of s.hunt.boxes) b.gone = true;
   // 对比暗流外与暗流内向上游相同时间的位移
-  s.x = 210;
+  s.x = s.worldW / 2;
   s.y = (curr.y1 + curr.y2) / 2;
   const yOutBefore = s.y;
   g.move(0, -1, 0.2);
@@ -695,8 +709,8 @@ test('船坞悬赏达成自动发赏金并刷新，连拖>=2箱缺氧触发濒�
   const r = L.settle(log, g.s);
   assert.equal(r.clearedBounties.length, 1);
   assert.equal(r.clearedBounties[0].id, 'pacifist');
-  assert.equal(r.bountyBonus, 35);
-  assert.equal(r.income, 36 + 35);
+  assert.equal(r.bountyBonus, 24);
+  assert.equal(r.income, 28 + 24);
   assert.ok(!log.bounties.includes('pacifist'), '完成的悬赏应自动刷新');
   assert.equal(log.bounties.length, 2);
 
@@ -711,7 +725,7 @@ test('船坞悬赏达成自动发赏金并刷新，连拖>=2箱缺氧触发濒�
   const r2 = L.settle(log2, g2.s);
   assert.equal(r2.salvaged, true);
   assert.equal(r2.items.length, 1);
-  assert.equal(r2.income, 36);
+  assert.equal(r2.income, 28);
 });
 
 test('1.0 拖缆功能箱：爆破箱断尾反杀长晕、重宝箱加倍负重、易碎箱受击碎裂降价', () => {
@@ -743,4 +757,29 @@ test('1.0 拖缆功能箱：爆破箱断尾反杀长晕、重宝箱加倍负重�
   g3.move(1, 0, 0.05);
   assert.equal(g3.s.hunt.train[0].cracked, true);
   assert.equal(g3.s.hunt.train[0].value, 65);
+});
+
+test('1.1 黑市主动道具、重铸骰、涡轮绞盘一键调尾与 2D 辽阔海域', () => {
+  const log = prepared();
+  log.coins = 300;
+  log.clears = 4;
+  // 黑市重铸骰：扣费且保留地图种子
+  const oldSeed = log.bundle.seed;
+  assert.equal(L.rerollCost(log), 20);
+  assert.ok(L.reroll(log, () => 0.2));
+  assert.equal(log.bundle.seed, oldSeed);
+  assert.equal(L.rerollCost(log), 40);
+  // 购买涡轮绞盘 + 黑市声纳脉冲
+  assert.ok(L.buy(log, 'winch'));
+  assert.ok(L.buyGadget(log, 'sonar'));
+  const g = L.create(log);
+  assert.equal(g.s.worldW, 680);
+  assert.ok(g.useGadget());
+  assert.equal(g.s.sonarLeft, 6);
+  assert.equal(g.s.seen.length, g.s.hunt.boxes.length);
+  // 一键调尾轮换尾箱
+  g.s.hunt.train.push({ ...g.s.hunt.boxes[0] }, { ...g.s.hunt.boxes[1] });
+  const tailBefore = g.s.hunt.train.at(-1).id;
+  assert.ok(g.cycle());
+  assert.notEqual(g.s.hunt.train.at(-1).id, tailBefore);
 });
