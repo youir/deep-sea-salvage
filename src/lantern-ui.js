@@ -165,6 +165,7 @@
       '<div class="line banner"><span>船坞 · 第 ' +
       (log.trips + 1) +
       ' 潜</span>' +
+      btn('vault', '宝物 ' + log.collection.length + '/' + totalRelics, 'link pill') +
       coins(log.coins) +
       '</div>' +
       '<div class="line"><h2>' +
@@ -274,6 +275,47 @@
         '</div>' +
         '<div id="shopStatus" role="status">' +
         (msg || '用打捞金币买永久升级，挑战更深海域') +
+        '</div>' +
+        btn('back', '回船坞', 'gold full'),
+    );
+  }
+  function vault() {
+    const where = {
+      plain: '浅湾即可打捞',
+      signal: '浅湾中层 · 带回解锁熔火神庙',
+      royal: '浅湾密舱 / 熔火神庙 · 解锁冰渊',
+      hidden: '深处隐藏箱 · 冰渊带回解锁海沟',
+      abyss: '幽光冰渊深处 / 无尽海沟限定',
+    };
+    const rows = Object.keys(L.cargo)
+      .map((k) => {
+        const [name, base] = L.cargo[k];
+        const buff = L.relicBuffs[k].text;
+        const got = log.collection.includes(k);
+        return (
+          '<div class="product' +
+          (got ? '' : ' locked') +
+          '">' +
+          (got ? icon(k) : '<div class="qmark">?</div>') +
+          '<div><b>' +
+          (got ? name : '未发现宝物') +
+          ' · 基础 ' +
+          base +
+          ' 金币</b><small>' +
+          (got ? '已永久生效：' + buff : '首次带回永久激活：' + buff + '（' + where[k] + '）') +
+          '</small></div><span class="tag' +
+          (got ? ' on' : '') +
+          '">' +
+          (got ? '已激活' : '未获得') +
+          '</span></div>'
+        );
+      })
+      .join('');
+    popup(
+      'vault',
+      '打捞宝物与图鉴',
+      '<p class="cap">带回港自动兑换金币（去商店买永久升级）；每种宝物首次带回永久加属性。</p><div class="shop">' +
+        rows +
         '</div>' +
         btn('back', '回船坞', 'gold full'),
     );
@@ -444,8 +486,14 @@
             : s.ammo
               ? '最后一血！开枪或抛箱脱身'
               : '最后一血！抛尾箱引开巨兽'
-      : lunging
-        ? '巨兽蓄力扑咬！立刻开枪打断暴击！'
+      : nearby
+        ? {
+            wreck: '已靠近密舱！点下方按钮、直接点密舱或按 E 撬开',
+            vent: '已靠近热泉！点下方按钮、直接点热泉或按 E 补氧装弹',
+            ice: '已靠近冰柱！点下方按钮、直接点冰柱或按 E 击碎冻兽',
+          }[s.site.kind]
+        : lunging
+          ? '巨兽蓄力扑咬！立刻开枪打断暴击！'
         : low
           ? '氧气紧张 · 直返约需 ' + needed.toFixed(1) + 's'
           : home
@@ -507,8 +555,12 @@
     $('tube').parentElement.classList.toggle('low', low);
     $('danger').textContent = alert;
     $('danger').classList.toggle('alarm', b.mode === 'chase' || lunging);
+    const carryNames = h.train.map((n) => L.cargo[n.kind][0]).join('＋');
     $('load').textContent =
-      '拖箱 ' + cargo + ' · ' + game.value() + ' 金币' + (mul > 1 ? ' ×' + mul.toFixed(2) : '');
+      (cargo ? carryNames + ' · ' : '空舱 · ') +
+      game.value() +
+      ' 金币' +
+      (mul > 1 ? ' ×' + mul.toFixed(2) : '');
     $('hint').textContent = help;
     $('shoot').textContent = (lunging ? '打断 ×' : prime ? '强击 ×' : '鱼枪 ×') + s.ammo;
     $('shoot').classList.toggle('gold', lunging && s.ammo > 0);
@@ -532,6 +584,7 @@
       }
     } else if (id === 'dive' && log.bundle && !game) launch();
     else if (id === 'store') shop();
+    else if (id === 'vault') vault();
     else if (id === 'route') route();
     else if (
       d.sea &&
@@ -622,7 +675,14 @@
     if (drag.moved) halt();
     else {
       drag = null;
-      goal = point(e);
+      const p = point(e);
+      const site = game.s.site;
+      // 游近密舱/热泉/冰柱后，直接点机关本体就能触发互动。
+      if (site && game.canUseSite() && Math.hypot(p.x - site.x, p.y - site.y) <= 52) {
+        act('siteAction');
+        return;
+      }
+      goal = p;
     }
   };
   scene.onpointercancel = () => halt();

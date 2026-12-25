@@ -402,19 +402,73 @@
       biteAt: null,
       hitAt: null,
       lunge: 0,
+      lungeRun: 0,
+      lungeAngle: 0,
       lungeCd: 0,
+      rest: 0,
       armor: maxArmor,
       maxArmor,
     };
     const site =
       layout === 2 ? placeSite(log.area, boxes, beast, pearls, mapRand, skill === 'scout', worldH) : null;
     if (site) spacePearls(pearls, [...boxes, site], worldH);
+    // 深海礁石平台：避开首箱与机关，提供地形绕行与掩体博弈。
+    const platforms = [];
+    if (layout === 2) {
+      const pCount = 1 + tier;
+      const obstacles = [
+        { x: 210, y: 165 },
+        { x: 210, y: 219 },
+        ...boxes,
+        ...(site ? [site] : []),
+      ];
+      for (let i = 0; i < pCount; i++) {
+        const py = round(370 + ((worldH - 540) * (i + 0.5)) / pCount);
+        const w = 104,
+          h = 20;
+        const candidates = [
+          i % 2 === 0 ? 115 : 295,
+          210,
+          i % 2 === 0 ? 295 : 115,
+        ];
+        for (const cx of candidates) {
+          const x = flip ? 420 - cx : cx;
+          const clear = obstacles.every(
+            (o) => abs(o.x - x) > w / 2 + 34 || abs(o.y - py) > h / 2 + 34,
+          );
+          if (clear) {
+            platforms.push({ x: x - w / 2, y: py - h / 2, w, h });
+            break;
+          }
+        }
+      }
+    }
+    // 巡视电鳗：在深层航道间规律左右巡逻，撞上会触电扣氧并惊动大鱼。
+    const patrols = [];
+    if (layout === 2) {
+      const eCount = 1 + tier;
+      for (let i = 0; i < eCount; i++) {
+        const py = round(395 + ((worldH - 560) * (i + 0.65)) / eCount);
+        const dir = (i + (flip ? 1 : 0)) % 2 === 0 ? 1 : -1;
+        patrols.push({
+          x: dir > 0 ? 96 : 324,
+          y: py,
+          minX: 72,
+          maxX: 348,
+          dir,
+          speed: 52 + tier * 9 + (i % 2) * 10,
+          cd: 0,
+        });
+      }
+    }
     const stashKind = tier >= 3 ? 'abyss' : mapRand() < 0.28 ? 'hidden' : 'royal';
     const hunt = {
       prized,
       echo: top === 4,
       exit: { x: 210, y: 165 },
       boxes,
+      platforms,
+      patrols,
       train: [],
       bait: null,
       beast,
@@ -464,7 +518,7 @@
     }
     function look() {
       if (site) {
-        site.near = !site.opened && dist(s, site) <= 64;
+        site.near = !site.opened && dist(s, site) <= 74;
         if (site.near || light(site)) site.seen = true;
       }
       for (const n of boxes) if (!n.gone && !s.seen.includes(n.id) && light(n)) s.seen.push(n.id);
@@ -495,6 +549,8 @@
       beast.mode = mode;
       beast.frozen = false;
       beast.lunge = 0;
+      beast.lungeRun = 0;
+      beast.rest = 0;
       hunt.delay = seconds;
       hunt.alert = 0;
       beast.armor = maxArmor;
@@ -648,8 +704,46 @@
         if (pearls.filter((n) => n.gone).length % 3 === 0) s.ammo = min(4, s.ammo + 1);
       }
     }
+    function hitPlatform(x, y, pad = 14) {
+      for (const p of hunt.platforms) {
+        if (x > p.x - pad && x < p.x + p.w + pad && y > p.y - pad && y < p.y + p.h + pad) return p;
+      }
+      return null;
+    }
+    const hitsPlatform = (x, y, pad = 14) => !!hitPlatform(x, y, pad);
+    function stepPatrols(dt) {
+      if (beast.frozen && hunt.delay > 0) return;
+      for (const e of hunt.patrols) {
+        if (e.cd > 0) e.cd = max(0, e.cd - dt);
+        e.x += e.dir * e.speed * dt;
+        if (e.x >= e.maxX) {
+          e.x = e.maxX;
+          e.dir = -1;
+        } else if (e.x <= e.minX) {
+          e.x = e.minX;
+          e.dir = 1;
+        }
+        if (e.cd <= 0 && dist(s, e) < 28) {
+          e.cd = 2.6;
+          s.o2 = max(0, s.o2 - 2.2);
+          s.shake = 0.7;
+          s.fx = 'alarm';
+          if (!hunt.delay) hunt.alert = min(100, hunt.alert + 28);
+          note('撞到巡视电鳗！氧气 −2.2s · 惊动了大鱼');
+          if (s.o2 < 1e-6) {
+            s.phase = 'lost';
+            s.o2 = 0;
+            return;
+          }
+        }
+      }
+    }
     function chase(dt) {
       if (beast.lungeCd > 0) beast.lungeCd = max(0, beast.lungeCd - dt);
+      if (beast.rest > 0) {
+        beast.rest = max(0, beast.rest - dt);
+        return;
+      }
       if (hunt.delay > 0) {
         hunt.delay = max(0, hunt.delay - dt);
         if (beast.mode === 'bait' && hunt.bait) {
@@ -665,12 +759,15 @@
       if (!n) {
         beast.mode = 'sleep';
         beast.lunge = 0;
+        beast.lungeRun = 0;
         hunt.alert = 0;
         return;
       }
       const tail = target(),
         d = dist(beast, tail);
-      beast.angle = atan2(tail.y - beast.y, tail.x - beast.x);
+      if (beast.lunge <= 0 && beast.lungeRun <= 0) {
+        beast.angle = atan2(tail.y - beast.y, tail.x - beast.x);
+      }
       const alertRate =
         (8 + 13 * n + (s.boat ? 12 : 0) + tier * 5 + (d < 138 ? 68 : 0)) * (skill === 'brace' ? 0.75 : 1);
       hunt.alert = min(100, hunt.alert + dt * alertRate);
@@ -679,30 +776,49 @@
         return;
       }
       beast.mode = 'chase';
-      const baseSpeed = 54 + 15 * n + tier * 10;
-      if (beast.lunge > 0) {
-        beast.lunge += dt / 0.65;
-        headTo(beast, tail, baseSpeed * 0.45 * dt);
+      const baseSpeed = 52 + 13 * n + tier * 9;
+      if (beast.lungeRun > 0) {
+        // 沿锁定直线平滑高速扑咬（非瞬移），撞到礁石平台会被挡下。
+        const stepD = baseSpeed * 2.35 * dt;
+        const nx = limit(beast.x + cos(beast.lungeAngle) * stepD, 45, 375);
+        const ny = limit(beast.y + sin(beast.lungeAngle) * stepD, 150, worldH - 150);
+        if (hitsPlatform(nx, ny, 18)) {
+          beast.lungeRun = 0;
+          beast.rest = 1.0;
+          s.shake = 0.55;
+          note('巨兽撞上礁石平台，趁机拉开距离！');
+        } else {
+          beast.x = nx;
+          beast.y = ny;
+          beast.lungeRun = max(0, beast.lungeRun - dt);
+          if (beast.lungeRun === 0) beast.rest = 0.8;
+        }
+      } else if (beast.lunge > 0) {
+        // 原地蓄力锁定直线，玩家可横向闪避或开枪暴击打断。
+        beast.lunge += dt / 0.75;
         if (beast.lunge >= 1) {
-          // 蓄力满，高速扑咬突进！
-          headTo(beast, tail, 58 + tier * 6);
           beast.lunge = 0;
-          beast.lungeCd = 3.2;
-          s.shake = 0.75;
+          beast.lungeRun = 0.35;
+          beast.lungeCd = 3.4;
+          s.shake = 0.6;
           s.fx = 'lunge';
-          note('巨兽猛扑！快拉距离或开枪！');
+          note('巨兽直线扑出！横向闪避！');
         }
       } else {
         headTo(beast, tail, baseSpeed * dt);
-        if (d < 175 && d > 62 && beast.lungeCd <= 0) {
+        // 只有近距离（≤135px）才开始蓄力扑咬，不无视距离乱扑。
+        if (d <= 135 && d > 54 && beast.lungeCd <= 0) {
           beast.lunge = 0.05;
+          beast.lungeAngle = atan2(tail.y - beast.y, tail.x - beast.x);
+          beast.angle = beast.lungeAngle;
           s.fx = 'alarm';
-          note('巨兽蓄力扑咬！开枪可打断暴击！');
+          note('巨兽锁定方向蓄力扑咬！横向闪避或开枪打断！');
         }
       }
-      if (dist(beast, tail) < 53 && dist(s, hunt.exit) > 60) {
+      if (dist(beast, tail) < 46 && dist(s, hunt.exit) > 60) {
         beast.biteAt = s.t;
         beast.lunge = 0;
+        beast.lungeRun = 0;
         s.shake = 1;
         if (hunt.echo) {
           hunt.echo = false;
@@ -730,8 +846,28 @@
       while (left > 1e-7 && s.phase === 'dive') {
         const dt = min(1 / 60, left, s.o2),
           v = speed();
-        const x = limit(s.x + (dx / len) * v * dt, 49, 371),
+        let x = limit(s.x + (dx / len) * v * dt, 49, 371),
           y = limit(s.y + (dy / len) * v * dt, 149, worldH - 156);
+        // 遇到礁石平台时沿所在半边单调滑出，既产生地形绕路博弈，又绝不卡死震荡。
+        const blk = hitPlatform(x, y);
+        if (blk) {
+          if (!hitsPlatform(s.x, y) && abs(y - s.y) > 0.25 * v * dt) {
+            x = s.x;
+          } else {
+            const side = s.x <= blk.x + blk.w / 2 ? -1 : 1;
+            const nx = limit(s.x + side * v * dt, 49, 371);
+            if (!hitsPlatform(nx, s.y) && abs(nx - s.x) > 1e-6) {
+              x = nx;
+              y = s.y;
+            } else {
+              const alt = limit(s.x - side * v * dt, 49, 371);
+              if (!hitsPlatform(alt, s.y) && abs(alt - s.x) > 1e-6) {
+                x = alt;
+                y = s.y;
+              } else break;
+            }
+          }
+        }
         const d = hypot(x - s.x, y - s.y);
         if (d < 1e-7) break;
         const elapsed = d / v;
@@ -752,7 +888,10 @@
         } else if (s.o2 < 1e-6) {
           s.phase = 'lost';
           s.o2 = 0;
-        } else chase(elapsed);
+        } else {
+          stepPatrols(elapsed);
+          if (s.phase === 'dive') chase(elapsed);
+        }
       }
       if (!moved || s.phase !== 'dive') s.moving = false;
       return moved;
@@ -792,6 +931,13 @@
         }
       }
       for (const [i, p] of pearls.entries()) p.gone = v.pearls?.[i]?.gone === true;
+      for (const [i, e] of hunt.patrols.entries()) {
+        const old = h.patrols?.[i];
+        if (!old) continue;
+        if (Number.isFinite(old.x)) e.x = limit(old.x, e.minX, e.maxX);
+        if (old.dir === 1 || old.dir === -1) e.dir = old.dir;
+        if (Number.isFinite(old.cd)) e.cd = limit(old.cd, 0, 5);
+      }
       for (const old of h.train) {
         if (!Number.isInteger(old?.id) || !boxes[old.id]?.gone || hunt.train.some((n) => n.id === old.id))
           continue;

@@ -70,11 +70,12 @@
     for (const n of h.train) spot(f, n.x, n.y, 46, '0,0,0', 0.98);
     if (h.bait) spot(f, h.bait.x, h.bait.y, 70, '0,0,0', 0.9);
     for (const n of h.boxes) if (!n.gone && s.seen.includes(n.id)) spot(f, n.x, n.y, 69, '0,0,0', 0.86);
+    for (const e of h.patrols || []) spot(f, e.x, e.y, 44, '0,0,0', 0.72);
     spot(
       f,
       b.x,
       b.y,
-      b.lunge > 0 ? 155 : 131,
+      b.lunge > 0 || b.lungeRun > 0 ? 155 : 131,
       '0,0,0',
       b.mode === 'sleep' ? 0.4 : b.mode === 'watch' ? 0.72 : 1,
     );
@@ -196,8 +197,36 @@
       b = h.beast;
     ctx.save();
     ctx.translate(0, -camY);
+    // 绘制海底礁石平台 / 沉船断梁
+    for (const p of h.platforms || []) {
+      const x = round(p.x),
+        y = round(p.y);
+      ctx.fillStyle = '#041022';
+      ctx.fillRect(x - 2, y - 2, p.w + 4, p.h + 4);
+      ctx.fillStyle = '#183c54';
+      ctx.fillRect(x, y, p.w, p.h);
+      ctx.fillStyle = '#2d687d';
+      ctx.fillRect(x, y, p.w, 6);
+      ctx.fillStyle = '#6fe6d9';
+      ctx.fillRect(x + 2, y, p.w - 4, 2);
+      ctx.fillStyle = '#0d263d';
+      for (let rx = x + 10; rx < x + p.w - 6; rx += 18) {
+        ctx.fillRect(rx, y + 8, 6, 4);
+        ctx.fillStyle = '#ffcf6e';
+        ctx.fillRect(rx + 2, y + 9, 2, 2);
+        ctx.fillStyle = '#0d263d';
+      }
+    }
     LandmarkArt.draw(ctx, s);
     TowArt.draw(ctx, s);
+    // 绘制巡视电鳗（沿固定航道左右巡游）
+    for (const e of h.patrols || []) {
+      ctx.save();
+      ctx.translate(round(e.x), round(e.y));
+      if (e.dir < 0) ctx.scale(-1, 1);
+      RelicArt.eel(ctx, 0, 0, s.t, 0.72);
+      ctx.restore();
+    }
     HuntArt.draw(ctx, s);
     ctx.restore();
     light(s, camY);
@@ -217,7 +246,22 @@
         ctx.lineTo(x - radius, y);
         ctx.closePath();
         ctx.stroke();
-      } else if (!near) label(Lantern.siteNames[kind], x, y - 28, '#a6fff4');
+      } else if (near) {
+        // 靠近可互动时画脉冲提示圈，直接点击机关或按 E 均可触发。
+        const pulse = 30 + sin(s.t * 8) * 4;
+        ctx.save();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = kind === 'wreck' ? '#ffd45e' : '#7dfff2';
+        ctx.beginPath();
+        ctx.arc(x, y, pulse, 0, PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        const tip = { wreck: '点我撬开 [E]', vent: '点我补氧 [E]', ice: '点我碎冰 [E]' }[kind];
+        label(tip, x, y - 34, kind === 'wreck' ? '#ffe580' : '#96fff6');
+      } else {
+        const hint = { wreck: '密舱 · 靠近撬开', vent: '热泉 · 靠近补给', ice: '冰柱 · 靠近击碎' }[kind];
+        label(hint, x, y - 28, '#a6fff4');
+      }
     }
     for (const n of h.boxes) {
       if (n.gone) continue;
@@ -293,16 +337,17 @@
       ctx.stroke();
       ctx.restore();
     }
-    // 巨兽蓄力扑咬警示圈与红线
+    // 巨兽蓄力扑咬锁定直线预警轨（不再乱转，玩家可横向闪避或打断）
     if (b.lunge > 0 && b.mode === 'chase') {
-      const tail = h.train.at(-1) || s;
+      const tx = b.x + cos(b.lungeAngle) * 105,
+        ty = b.y + sin(b.lungeAngle) * 105;
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 76, 76, 0.72)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 5]);
+      ctx.strokeStyle = 'rgba(255, 76, 76, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 5]);
       ctx.beginPath();
       ctx.moveTo(b.x, b.y);
-      ctx.lineTo(tail.x, tail.y);
+      ctx.lineTo(tx, ty);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineWidth = 3;
@@ -311,7 +356,9 @@
       ctx.arc(b.x, b.y, max(22, 66 - b.lunge * 42), 0, PI * 2);
       ctx.stroke();
       ctx.restore();
-      label('扑咬! 开枪打断', b.x, b.y - 68, '#ff7878');
+      label('锁定扑咬! 闪避或开枪', b.x, b.y - 68, '#ff7878');
+    } else if (b.rest > 0 && b.mode === 'chase') {
+      label('扑空喘息', b.x, b.y - 64, '#9affff');
     }
     if (b.mode === 'chase' || b.mode === 'watch') {
       ctx.fillStyle = '#080d22';

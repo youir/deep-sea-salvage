@@ -389,6 +389,8 @@ test('带走罗盘解锁熔火，再带回金玺或金面解锁冰渊，换区�
   for (const kind of ['royal', 'hidden']) {
     const deep = copy(log);
     deep.area = 'vent';
+    deep.levels.tank = 2;
+    deep.levels.fin = 1;
     L.draw(deep, () => 0.5);
     let trip, box;
     // 寻找有目标箱的确定性测试地图，不限制稀有箱的出现概率。
@@ -625,4 +627,27 @@ test('巨兽追近会蓄力扑咬，蓄力期间开枪可触发打断暴击多�
   assert.equal(s.fx, 'crit');
   assert.equal(b.lunge, 0);
   assert.equal(armorBefore - b.armor, s.power.atk + 1);
+});
+
+test('海底礁石平台可丝滑绕行，巡视电鳗左右巡游且触碰扣氧惊动大鱼', () => {
+  const log = prepared();
+  log.area = 'vent';
+  log.unlocked = 1;
+  log.levels.tank = 2;
+  const g = L.create(log);
+  const { s } = g;
+  assert.ok(s.hunt.platforms.length >= 1, '应生成礁石平台');
+  assert.ok(s.hunt.patrols.length >= 2, '熔火神庙应生成多条巡视电鳗');
+  const eel = s.hunt.patrols[0];
+  const oldX = eel.x;
+  assert.ok(g.move(1, 0, 0.25));
+  assert.notEqual(eel.x, oldX, '电鳗应随潜水推进巡游');
+  // 模拟撞到电鳗：扣 2.2s 氧气并提升大鱼警觉
+  s.x = eel.x - 10;
+  s.y = eel.y;
+  const o2Before = s.o2;
+  const alertBefore = s.hunt.alert;
+  assert.ok(g.move(1, 0, 0.05));
+  assert.ok(o2Before - s.o2 >= 2.1, '撞到电鳗应扣氧');
+  assert.ok(s.hunt.alert > alertBefore, '撞到电鳗应惊动大鱼');
 });
