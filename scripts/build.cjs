@@ -29,7 +29,7 @@ const css = cssSource.replaceAll('../' + fonts + '/' + font, () => 'data:font/wo
 
 // 对入口单次替换，避免 JS 中的标签再次被解析，回调可保留源码里的 $& 等字面量。
 // 转义 HTML 原始文本的结束标签，JavaScript 字符串中的斜线仍还原为 /。
-const entryTags = /<link\s+rel=["']stylesheet["']\s+href=["'](src\/[\w.-]+\.css)["']\s*\/?>|<script\s+src=["'](src\/[\w.-]+\.js)["']\s*>\s*<\/script>/gi;
+const entryTags = /<link\s+rel=["']stylesheet["']\s+href=["'](src\/[\w.-]+\.css)(?:\?[^"']*)?["']\s*\/?>|<script\s+src=["'](src\/[\w.-]+\.js)(?:\?[^"']*)?["']\s*>\s*<\/script>/gi;
 let styles = 0, scripts = 0;
 const html = read(entry).replace(entryTags, (_, stylesheet, source) => {
   if (source) {
