@@ -108,7 +108,7 @@ test('浅湾撬舱会惊醒巨兽，额外拖箱只在带回后计价，刷新�
   assert.equal(g.s.phase, 'home');
   const receipt = L.settle(log, g.s);
   assert.deepEqual(receipt.items, [prize.kind]);
-  assert.equal(log.coins, prize.value);
+  assert.equal(log.coins, prize.value + receipt.bountyBonus);
   assert.equal(L.settle(log, g.s), null);
 });
 

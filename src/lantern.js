@@ -70,6 +70,34 @@
       return x / 4294967296;
     };
   }
+  // 船坞悬赏池：引导玩家体验连拖、打断、机关、暗流与深潜，完成即发赏金并刷新。
+  const bountyPool = [
+    { id: 'haul2', title: '贪心起步', desc: '单潜连拖至少 2 箱安全返航', reward: 32 },
+    { id: 'pacifist', title: '静默摸金', desc: '不开枪带回至少 1 箱宝物', reward: 35 },
+    { id: 'site1', title: '海底机关', desc: '触发 1 次密舱/热泉/冰柱并安全返航', reward: 40 },
+    { id: 'current1', title: '借流逃生', desc: '拖箱切入上升暗流并安全返航', reward: 38 },
+    { id: 'crit1', title: '精准打断', desc: '巨兽蓄力扑咬时开枪暴击打断 1 次', reward: 45 },
+    { id: 'haul3', title: '满载而归', desc: '单潜连拖至少 3 箱安全返航', reward: 58 },
+    { id: 'depth80', title: '突破深水', desc: '单潜抵达 80m 以上深度并安全返航', reward: 48 },
+    { id: 'depth140', title: '深渊探路', desc: '单潜抵达 140m 以上深度并安全返航', reward: 65 },
+  ];
+  const bountyMap = Object.fromEntries(bountyPool.map((b) => [b.id, b]));
+  function pickBounties(unlocked, exclude = [], seed = 1) {
+    const allowed = bountyPool.filter((b) => {
+      if (exclude.includes(b.id)) return false;
+      if (b.id === 'depth80' && unlocked < 1) return false;
+      if (b.id === 'depth140' && unlocked < 2) return false;
+      return true;
+    });
+    const list = allowed.length ? allowed : bountyPool.filter((b) => !exclude.includes(b.id));
+    const rand = rng(seed || 1);
+    const pool = list.slice();
+    const out = [];
+    while (out.length < 2 && pool.length) {
+      out.push(pool.splice(Math.floor(rand() * pool.length), 1)[0].id);
+    }
+    return out;
+  }
   function newLog() {
     return {
       coins: 0,
@@ -78,6 +106,7 @@
       drafts: 0,
       bestHaul: 0,
       bestDepth: 0,
+      bounties: ['haul2', 'site1'],
       levels: { gun: 0, fin: 0, tank: 0, lamp: 0, guard: 0, net: 0, ship: 0 },
       boat: false,
       area: 'shoal',
@@ -192,6 +221,13 @@
     );
     log.boat = v.boat === true && !!log.levels.ship;
     log.sound = v.sound !== false;
+    if (Array.isArray(v.bounties) && v.bounties.length) {
+      const valid = [...new Set(v.bounties.filter((id) => Object.hasOwn(bountyMap, id)))].slice(0, 2);
+      log.bounties =
+        valid.length === 2 ? valid : [...valid, ...pickBounties(log.unlocked, valid, log.trips + 11)].slice(0, 2);
+    } else {
+      log.bounties = pickBounties(log.unlocked, [], log.trips + 7);
+    }
     const b = v.bundle;
     const validBundle =
       natural(b?.seed, 2147483647) &&
@@ -446,22 +482,46 @@
         }
       }
     }
-    // 巡视电鳗：在深层航道间规律左右巡逻，撞上会触电扣氧并惊动大鱼。
+    // 海域专属生态巡逻：浅湾电鳗、神庙熔岩水母、冰渊冰刺河豚、海沟混合编队。
     const patrols = [];
     if (layout === 2) {
       const eCount = 1 + tier;
       for (let i = 0; i < eCount; i++) {
         const py = round(395 + ((worldH - 560) * (i + 0.65)) / eCount);
         const dir = (i + (flip ? 1 : 0)) % 2 === 0 ? 1 : -1;
+        const kind =
+          tier === 0
+            ? 'eel'
+            : tier === 1
+              ? i % 2 === 0
+                ? 'jelly'
+                : 'eel'
+              : tier === 2
+                ? i % 2 === 0
+                  ? 'puffer'
+                  : 'eel'
+                : ['eel', 'jelly', 'puffer'][i % 3];
         patrols.push({
+          kind,
           x: dir > 0 ? 96 : 324,
           y: py,
+          baseY: py,
           minX: 72,
           maxX: 348,
           dir,
-          speed: 52 + tier * 9 + (i % 2) * 10,
+          speed: (kind === 'jelly' ? 36 : kind === 'puffer' ? 42 : 52) + tier * 8 + (i % 2) * 8,
+          puffed: false,
           cd: 0,
         });
+      }
+    }
+    // 深渊拟态箱：幽光冰渊/无尽海沟深处藏有 1 个伪装宝箱，靠近或照亮后露出獠牙。
+    let mimic = null;
+    if (layout === 2 && tier >= 2) {
+      const mx = flip ? 112 : 308;
+      const my = round(worldH - 340);
+      if (boxes.every((b) => dist(b, { x: mx, y: my }) >= 65) && (!site || dist(site, { x: mx, y: my }) >= 65)) {
+        mimic = { x: mx, y: my, revealed: false, dead: false, cd: 0 };
       }
     }
     // 上升暗流气泡柱：返航时切入可获得强力上浮推力，抵消重货减速。
@@ -483,6 +543,7 @@
       boxes,
       platforms,
       patrols,
+      mimic,
       currents,
       train: [],
       bait: null,
@@ -517,8 +578,11 @@
       seen: [],
       swam: 0,
       shots: 0,
+      crits: 0,
       cuts: 0,
       grabbed: 0,
+      usedCurrent: false,
+      abandoned: false,
       shotAt: null,
       shake: 0,
       fx: '',
@@ -590,6 +654,7 @@
       const interrupt = beast.lunge > 0;
       const hit = power.atk + (skill === 'flare' && s.shots === 1 ? 2 : 0) + (interrupt ? 1 : 0);
       if (interrupt) {
+        s.crits++;
         beast.lunge = 0;
         beast.lungeCd = 3.2;
       }
@@ -756,18 +821,65 @@
           e.x = e.minX;
           e.dir = 1;
         }
-        if (e.cd <= 0 && dist(s, e) < 28) {
+        if (e.kind === 'jelly') {
+          e.y = e.baseY + sin(s.t * 2.4 + e.baseY) * 18;
+        } else if (e.kind === 'puffer') {
+          e.puffed = light(e) || dist(s, e) < 88;
+        }
+        const hitR = e.kind === 'puffer' && e.puffed ? 34 : 28;
+        if (e.cd <= 0 && dist(s, e) < hitR) {
           e.cd = 2.6;
-          s.o2 = max(0, s.o2 - 2.2);
           s.shake = 0.7;
           s.fx = 'alarm';
-          pop(s.x, s.y - 20, '触电 −2.2s氧', '#ff85b3');
-          if (!hunt.delay) hunt.alert = min(100, hunt.alert + 28);
-          note('撞到巡视电鳗！氧气 −2.2s · 惊动了大鱼');
+          if (e.kind === 'jelly') {
+            s.o2 = max(0, s.o2 - 1.5);
+            if (s.ammo > 0) s.ammo--;
+            pop(s.x, s.y - 20, '灼伤 −1.5s · −1弹', '#ff9b54');
+            note('撞上熔岩水母！氧气 −1.5s，弹药 −1');
+          } else if (e.kind === 'puffer') {
+            s.o2 = max(0, s.o2 - 2.4);
+            // 冰刺河豚膨胀弹开潜水员
+            const ang = atan2(s.y - e.y, s.x - e.x);
+            s.x = limit(s.x + cos(ang) * 26, 49, 371);
+            s.y = limit(s.y + sin(ang) * 26, 149, worldH - 156);
+            pop(s.x, s.y - 20, '冰刺弹开 −2.4s氧', '#8cf2ff');
+            note('撞上膨胀冰刺河豚！被弹开且氧气 −2.4s');
+          } else {
+            s.o2 = max(0, s.o2 - 2.2);
+            pop(s.x, s.y - 20, '触电 −2.2s氧', '#ff85b3');
+            if (!hunt.delay) hunt.alert = min(100, hunt.alert + 28);
+            note('撞到巡视电鳗！氧气 −2.2s · 惊动了大鱼');
+          }
           if (s.o2 < 1e-6) {
             s.phase = 'lost';
             s.o2 = 0;
             return;
+          }
+        }
+      }
+      // 深渊拟态箱：靠近或手电照亮后露出獠牙，撞上会惊醒大鱼并扣氧。
+      const m = hunt.mimic;
+      if (m && !m.dead) {
+        if (m.cd > 0) m.cd = max(0, m.cd - dt);
+        if (!m.revealed && (dist(s, m) < 62 || light(m))) {
+          m.revealed = true;
+          pop(m.x, m.y - 22, '是拟态箱！快绕开！', '#ff738a');
+        }
+        if (m.cd <= 0 && dist(s, m) < 30) {
+          m.cd = 3;
+          m.revealed = true;
+          s.o2 = max(0, s.o2 - 2.6);
+          s.shake = 0.85;
+          s.fx = 'alarm';
+          if (!hunt.delay) {
+            hunt.alert = 100;
+            beast.mode = 'chase';
+          }
+          pop(s.x, s.y - 22, '拟态箱咬伤 −2.6s氧', '#ff5c77');
+          note('踩中深渊拟态箱！氧气 −2.6s 且惊动了巨兽！');
+          if (s.o2 < 1e-6) {
+            s.phase = 'lost';
+            s.o2 = 0;
           }
         }
       }
@@ -884,6 +996,7 @@
           (c) => abs(s.x - c.x) <= c.w / 2 + 8 && s.y >= c.y1 && s.y <= c.y2,
         );
         s.inCurrent = inCurr;
+        if (inCurr && hunt.train.length) s.usedCurrent = true;
         // 切入上升暗流并向上游动时，获得强力上浮推力，抵消连拖重负！
         const lift = inCurr && dy < 0 ? max(42, power.speed * 0.45) : 0;
         let x = limit(s.x + (dx / len) * v * dt, 49, 371),
@@ -958,7 +1071,9 @@
       put(beast, h.beast);
       hunt.echo = hunt.echo && h.echo !== false;
       for (const k of ['angle', 'swam', 't']) if (Number.isFinite(v[k])) s[k] = v[k];
-      for (const k of ['shots', 'cuts', 'grabbed']) s[k] = natural(v[k]);
+      for (const k of ['shots', 'crits', 'cuts', 'grabbed']) s[k] = natural(v[k]);
+      s.usedCurrent = v.usedCurrent === true;
+      if (Number.isFinite(v.maxY)) s.maxY = limit(v.maxY, 219, worldH - 156);
       s.hp = max(1, natural(v.hp, power.health));
       s.ammo = natural(v.ammo, 4);
       s.o2 = min(v.o2, power.oxygen);
@@ -1018,13 +1133,37 @@
       return null;
     const safe = s.phase === 'home',
       train = s.hunt.train;
-    const items = safe ? train.map((n) => n.kind) : [];
-    const mul = haulMultiplier(items.length);
-    const rawIncome = safe ? train.reduce((sum, n) => sum + n.value, 0) : 0;
-    const income = round(rawIncome * mul);
+    // 濒死保底（参考《潜水员戴夫》）：非主动放弃且连拖 ≥2 箱缺氧时，救援浮标保住第 1 箱，避免全军覆没。
+    const salvaged = !safe && !s.abandoned && train.length >= 2 ? [train[0]] : [];
+    const kept = safe ? train : salvaged;
+    const items = kept.map((n) => n.kind);
+    const mul = safe ? haulMultiplier(items.length) : 1;
+    const rawIncome = kept.reduce((sum, n) => sum + n.value, 0);
+    const baseIncome = round(rawIncome * mul);
     const old = log.unlocked;
     const newRelics = [];
     const reachedDepth = depthAt(log.area, s.maxY || s.y);
+    // 结算船坞悬赏任务
+    const checkBounty = (id) => {
+      if (id === 'haul2') return safe && items.length >= 2;
+      if (id === 'haul3') return safe && items.length >= 3;
+      if (id === 'pacifist') return safe && items.length >= 1 && s.shots === 0;
+      if (id === 'site1') return safe && !!s.site?.opened;
+      if (id === 'current1') return safe && s.usedCurrent;
+      if (id === 'crit1') return s.crits > 0;
+      if (id === 'depth80') return safe && reachedDepth >= 80;
+      if (id === 'depth140') return safe && reachedDepth >= 140;
+      return false;
+    };
+    const clearedBounties = [];
+    let bountyBonus = 0;
+    for (const id of log.bounties || []) {
+      if (checkBounty(id) && bountyMap[id]) {
+        clearedBounties.push(bountyMap[id]);
+        bountyBonus += bountyMap[id].reward;
+      }
+    }
+    const income = baseIncome + bountyBonus;
     const newDepthRecord = reachedDepth > log.bestDepth;
     if (newDepthRecord) log.bestDepth = reachedDepth;
     const newHaulRecord = income > 0 && income > log.bestHaul;
@@ -1041,14 +1180,23 @@
       log.unlocked = max(log.unlocked, 2);
     if (log.area === 'ice' && items.some((k) => k === 'hidden' || k === 'abyss'))
       log.unlocked = max(log.unlocked, 3);
+    if (clearedBounties.length) {
+      const doneIds = clearedBounties.map((b) => b.id);
+      const keep = (log.bounties || []).filter((id) => !doneIds.includes(id));
+      const fresh = pickBounties(log.unlocked, [...keep, ...doneIds], log.trips * 31 + log.coins + 17);
+      log.bounties = [...keep, ...fresh].slice(0, 2);
+    }
     log.coins += income;
     log.trips++;
     if (items.length) log.bundle = null;
     delete log.active;
     return {
       safe,
+      salvaged: salvaged.length > 0,
       items,
       income,
+      bountyBonus,
+      clearedBounties,
       multiplier: mul,
       newRelics,
       reachedDepth,
@@ -1062,6 +1210,8 @@
   }
   root.Lantern = {
     key,
+    bountyPool,
+    bountyMap,
     rooms,
     worlds,
     depthAt,

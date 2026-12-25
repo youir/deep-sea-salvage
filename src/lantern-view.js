@@ -241,12 +241,73 @@
     }
     LandmarkArt.draw(ctx, s);
     TowArt.draw(ctx, s);
-    // 绘制巡视电鳗（沿固定航道左右巡游）
+    // 绘制海域专属巡逻生物（电鳗 / 熔岩水母 / 冰刺河豚）与深渊拟态箱
     for (const e of h.patrols || []) {
+      const ex = round(e.x),
+        ey = round(e.y);
+      if (e.kind === 'jelly') {
+        const pulse = 0.5 + 0.5 * sin(s.t * 5 + e.baseY);
+        spot(ctx, ex, ey, 28, '255,112,48', 0.25 + pulse * 0.2);
+        ctx.fillStyle = '#5c1926';
+        ctx.fillRect(ex - 11, ey - 10, 22, 12);
+        ctx.fillStyle = '#ff6b35';
+        ctx.fillRect(ex - 9, ey - 8, 18, 8);
+        ctx.fillStyle = '#ffe585';
+        ctx.fillRect(ex - 5, ey - 6, 10, 4);
+        for (let t = -7; t <= 7; t += 4) {
+          const sway = round(sin(s.t * 6 + t) * 2);
+          ctx.fillStyle = t % 2 ? '#ff9d47' : '#ff4d4d';
+          ctx.fillRect(ex + t + sway, ey + 2, 2, 10 + round(pulse * 4));
+        }
+      } else if (e.kind === 'puffer') {
+        const r = e.puffed ? 18 : 10;
+        if (e.puffed) spot(ctx, ex, ey, 34, '112,238,255', 0.34);
+        ctx.fillStyle = '#07223d';
+        ctx.fillRect(ex - r - 2, ey - r - 2, r * 2 + 4, r * 2 + 4);
+        ctx.fillStyle = e.puffed ? '#38b6ff' : '#256b96';
+        ctx.fillRect(ex - r, ey - r, r * 2, r * 2);
+        ctx.fillStyle = '#c8fbff';
+        ctx.fillRect(ex - r + 3, ey - r + 3, r - 2, 4);
+        // 眼睛
+        ctx.fillStyle = '#07152e';
+        ctx.fillRect(ex + (e.dir > 0 ? 3 : -7), ey - 3, 4, 4);
+        if (e.puffed) {
+          ctx.fillStyle = '#e0ffff';
+          for (const [sx, sy] of [
+            [0, -r - 4],
+            [0, r + 2],
+            [-r - 4, 0],
+            [r + 2, 0],
+            [-r - 2, -r - 2],
+            [r, -r - 2],
+            [-r - 2, r],
+            [r, r],
+          ])
+            ctx.fillRect(ex + sx, ey + sy, 3, 3);
+        }
+      } else {
+        ctx.save();
+        ctx.translate(ex, ey);
+        if (e.dir < 0) ctx.scale(-1, 1);
+        RelicArt.eel(ctx, 0, 0, s.t, 0.72);
+        ctx.restore();
+      }
+    }
+    if (h.mimic && !h.mimic.dead) {
+      const m = h.mimic;
       ctx.save();
-      ctx.translate(round(e.x), round(e.y));
-      if (e.dir < 0) ctx.scale(-1, 1);
-      RelicArt.eel(ctx, 0, 0, s.t, 0.72);
+      ctx.translate(round(m.x), round(m.y));
+      TowArt.chest(ctx, 'hidden', 44);
+      if (m.revealed) {
+        // 露出猩红獠牙与发光鬼眼
+        ctx.fillStyle = '#2a0514';
+        ctx.fillRect(-10, -2, 20, 8);
+        ctx.fillStyle = '#fff5e6';
+        for (let tx = -8; tx <= 6; tx += 4) ctx.fillRect(tx, -2, 2, 4);
+        ctx.fillStyle = '#ff385c';
+        ctx.fillRect(-6, -8, 4, 3);
+        ctx.fillRect(3, -8, 4, 3);
+      }
       ctx.restore();
     }
     HuntArt.draw(ctx, s);

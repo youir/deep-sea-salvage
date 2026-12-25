@@ -165,6 +165,7 @@
       '<div class="line banner"><span>船坞 · 第 ' +
       (log.trips + 1) +
       ' 潜</span>' +
+      btn('bounties', '悬赏', 'link pill') +
       btn('vault', '宝物 ' + log.collection.length + '/' + totalRelics, 'link pill') +
       coins(log.coins) +
       '</div>' +
@@ -275,6 +276,30 @@
         '</div>' +
         '<div id="shopStatus" role="status">' +
         (msg || '用打捞金币买永久升级，挑战更深海域') +
+        '</div>' +
+        btn('back', '回船坞', 'gold full'),
+    );
+  }
+  function bounties() {
+    const rows = (log.bounties || [])
+      .map((id) => L.bountyMap[id])
+      .filter(Boolean)
+      .map(
+        (b) =>
+          '<div class="product"><div><b>' +
+          b.title +
+          '</b><small>' +
+          b.desc +
+          '</small></div><span class="tag on">+' +
+          b.reward +
+          ' 金</span></div>',
+      )
+      .join('');
+    popup(
+      'bounties',
+      '船坞悬赏板',
+      '<p class="cap">下潜顺手完成悬赏，结算自动发赏金并刷新新委托。</p><div class="shop">' +
+        rows +
         '</div>' +
         btn('back', '回船坞', 'gold full'),
     );
@@ -408,9 +433,17 @@
             .join(' · ') +
           '</p>'
         : '';
+    const bountyLine = r.clearedBounties?.length
+      ? '<p class="buff-note">★ 悬赏达成：' +
+        r.clearedBounties.map((b) => b.title + ' +' + b.reward + '金').join(' · ') +
+        '</p>'
+      : '';
+    const salvageNote = r.salvaged
+      ? '<p class="buff-note">救援浮标保住了第 1 箱（其余贪心拖箱遗失）</p>'
+      : '';
     popup(
       'result',
-      !r.safe ? '紧急上浮' : r.items.length ? '带宝返航' : '空舱返航',
+      !r.safe ? (r.salvaged ? '紧急救援上浮' : '紧急上浮') : r.items.length ? '带宝返航' : '空舱返航',
       '<div class="cap">' +
         L.rooms[log.area] +
         ' · 最深 ' +
@@ -421,10 +454,21 @@
         r.shots +
         ' 次</div>' +
         (loot
-          ? '<div class="loot">' + loot + '</div>' + mulTag + '<big>+ ' + r.income + ' 金币</big>' + recordTag + relicLine
+          ? '<div class="loot">' +
+            loot +
+            '</div>' +
+            mulTag +
+            '<big>+ ' +
+            r.income +
+            ' 金币</big>' +
+            salvageNote +
+            bountyLine +
+            recordTag +
+            relicLine
           : '<p>' +
             (r.safe ? '没有拖箱。试着游向灯下的宝箱。' : '本潜拖箱遗失，永久装备和已有金币保留。') +
             '</p>' +
+            bountyLine +
             recordTag) +
         '<p>' +
         (r.opened
@@ -613,6 +657,7 @@
       }
     } else if (id === 'dive' && log.bundle && !game) launch();
     else if (id === 'store') shop();
+    else if (id === 'bounties') bounties();
     else if (id === 'vault') vault();
     else if (id === 'route') route();
     else if (
@@ -666,6 +711,7 @@
           btn('back', '继续潜水', 'gold full'),
       );
     else if (id === 'quit' && game) {
+      game.s.abandoned = true;
       game.s.phase = 'lost';
       finish();
     } else if (id === 'return' && home) {

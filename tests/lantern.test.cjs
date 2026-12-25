@@ -418,7 +418,7 @@ test('带走罗盘解锁熔火，再带回金玺或金面解锁冰渊，换区�
     assert.equal(result.opened, 'ice');
     assert.equal(deep.unlocked, 2);
     assert.equal(deep.clears, 2);
-    assert.equal(deep.coins, first.income + trip.value());
+    assert.equal(deep.coins, first.income + trip.value() + result.bountyBonus);
   }
 });
 
@@ -638,11 +638,13 @@ test('海底礁石平台可丝滑绕行，巡视电鳗左右巡游且触碰扣�
   const { s } = g;
   assert.ok(s.hunt.platforms.length >= 1, '应生成礁石平台');
   assert.ok(s.hunt.patrols.length >= 2, '熔火神庙应生成多条巡视电鳗');
-  const eel = s.hunt.patrols[0];
+  const eel = s.hunt.patrols.find((e) => e.kind === 'eel');
+  assert.ok(eel, '熔火神庙应含巡视电鳗');
   const oldX = eel.x;
   assert.ok(g.move(1, 0, 0.25));
   assert.notEqual(eel.x, oldX, '电鳗应随潜水推进巡游');
-  // 模拟撞到电鳗：扣 2.2s 氧气并提升大鱼警觉
+  // 先挂 1 箱再模拟撞到电鳗：扣 2.2s 氧气并提升大鱼警觉
+  swim(g, s.hunt.boxes[0]);
   s.x = eel.x - 10;
   s.y = eel.y;
   const o2Before = s.o2;
@@ -682,4 +684,32 @@ test('上升暗流提供上浮加速，结算正确刷新最深与单潜纪录',
   assert.equal(rec.newDepthRecord, true);
   assert.equal(log.bestHaul, rec.income);
   assert.ok(log.bestDepth > 0);
+});
+
+test('船坞悬赏达成自动发赏金并刷新，连拖>=2箱缺氧触发濒死保底1箱', () => {
+  const log = prepared();
+  log.bounties = ['pacifist', 'haul2'];
+  const g = L.create(log);
+  swim(g, g.s.hunt.boxes[0]);
+  swim(g, g.s.hunt.exit);
+  const r = L.settle(log, g.s);
+  assert.equal(r.clearedBounties.length, 1);
+  assert.equal(r.clearedBounties[0].id, 'pacifist');
+  assert.equal(r.bountyBonus, 35);
+  assert.equal(r.income, 36 + 35);
+  assert.ok(!log.bounties.includes('pacifist'), '完成的悬赏应自动刷新');
+  assert.equal(log.bounties.length, 2);
+
+  // 连拖 2 箱非主动放弃缺氧：保底带回第 1 箱
+  const log2 = prepared();
+  log2.bounties = ['haul3', 'crit1'];
+  const g2 = L.create(log2);
+  swim(g2, g2.s.hunt.boxes[0]);
+  swim(g2, g2.s.hunt.boxes[1]);
+  assert.equal(g2.s.hunt.train.length, 2);
+  g2.s.phase = 'lost';
+  const r2 = L.settle(log2, g2.s);
+  assert.equal(r2.salvaged, true);
+  assert.equal(r2.items.length, 1);
+  assert.equal(r2.income, 36);
 });
