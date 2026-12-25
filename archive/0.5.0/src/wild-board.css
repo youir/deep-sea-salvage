@@ -1,0 +1,68 @@
+/* 新海域只覆盖秘宫棋盘，旧航迹仍使用原来的符印和下落动画。 */
+#runeField[data-wild] #stones {
+  --beam: #8bfaff;
+  --glow: #3984e8;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#runeField[data-wild=vent] #stones {
+  --beam: #ffe899;
+  --glow: #fa692f;
+}
+#runeField[data-wild] #stones button {
+  touch-action: none;
+  translate: none;
+  isolation: isolate;
+}
+#runeField[data-wild] #stones canvas {
+  image-rendering: pixelated;
+}
+#runeField[data-wild] #stones .lane canvas {
+  filter: brightness(1.3) saturate(1.4);
+}
+#runeField[data-wild] #stones .linked {
+  filter: brightness(1.18);
+  clip-path: none;
+  background: var(--glow);
+}
+#runeField[data-wild] #stones :is(.linked,.lane,.aimed)::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 2%;
+  z-index: 2;
+  clip-path: var(--edge);
+  box-shadow: inset 0 0 0 2px var(--glow), inset 0 0 9px var(--glow);
+}
+#runeField[data-wild] #stones .aimed::before {
+  inset: 0;
+  box-shadow: inset 0 0 0 3px #fffce6, inset 0 0 0 5px var(--glow);
+}
+#runeField[data-wild] #stones [data-step]::after {
+  content: attr(data-step);
+  position: absolute;
+  z-index: 3;
+  bottom: 5%;
+  right: 5%;
+  min-width: 1.1em;
+  line-height: 1.12;
+  font-size: clamp(13px, 2.2vh, 17px);
+  color: #04152e;
+  background: var(--beam);
+  pointer-events: none;
+}
+#runeField[data-wild] #stones .runeSpark {
+  filter: brightness(1.7);
+  mix-blend-mode: screen;
+}
+@media (max-height: 600px) {
+  #runeField[data-wild] #stones {
+    width: min(36vh, 96%);
+  }
+  #runeField[data-wild] #stoneHint {
+    margin: 4px 0;
+  }
+}

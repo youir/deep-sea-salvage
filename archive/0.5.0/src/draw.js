@@ -107,18 +107,64 @@
       c.restore();
       Sprites.loot(c, s.index, x, y, t, 1.08);
     }
-    function draw(engine) {
+    // 无碰撞的小灯珠。每次经过只亮一次，编号、音阶和破泡同时反馈。
+    function pearls(s) {
+      let count = 0;
+      for (const { x, y, lit } of s.pins) {
+        const age = lit == null || s.phase === 'aim' ? -1 : s.t - lit;
+        if (age >= 0) count++;
+        c.save();
+        if (s.phase === 'up' && age < 0) c.globalAlpha = 0.28;
+        const r = age >= 0 ? 8 : round(8 + sin(s.t * 4 - y) * 1.2);
+        const tint = age < 0 ? '#72fff6' : '#ffd152';
+        const g = c.createRadialGradient(x, y, 1, x, y, 23);
+        g.addColorStop(0, tint + 'a6');
+        g.addColorStop(1, tint + '00');
+        c.fillStyle = g;
+        c.fillRect(x - 24, y - 24, 48, 48);
+        circle(x, y, r + 1, '#062e47', 4);
+        circle(x, y, r, tint, 2.5);
+        c.fillStyle = age < 0 ? '#d1fff9' : '#fff6a2';
+        c.fillRect(x - 1, y - 4, 2, 8);
+        c.fillRect(x - 4, y - 1, 8, 2);
+        c.fillRect(x - 5, y - 6, 3, 2);
+        if (age >= 0 && age < 0.62) {
+          c.globalAlpha = Math.min(1, (0.62 - age) * 3);
+          const radius = 12 + age * 65;
+          for (let i = 0; i < 10; i++) {
+            const a = i * TAU / 10 + age;
+            c.fillRect(round(x + cos(a) * radius), round(y + sin(a) * radius), 3, 3);
+          }
+          c.font = 'bold 19px DeepPixel, sans-serif';
+          const px = x > 314 ? x - 52 : x + 21, py = y - age * 36;
+          c.lineWidth = 4;
+          c.strokeStyle = '#092744';
+          c.strokeText('×' + count, px, py);
+          c.fillText('×' + count, px, py);
+        }
+        c.restore();
+      }
+    }
+    function draw(engine, theme = 0) {
       const s = engine.state,
         t = s.t;
       const { x, y, level } = s;
+      c.setTransform(sx, 0, 0, sy, -left * sx, 0);
+      Ocean.draw(c, s, left, right, theme);
+      if (engine.draw) {
+        engine.draw(c, left, right);
+        return;
+      }
       if (prev !== s || s.phase !== 'up') contact = null;
       prev = s;
       if (s.phase === 'up' && !contact) {
         contact = { time: t, x: s.carrying ? level.target.x : s.x, y: s.carrying ? level.target.y : s.y };
       }
       const bob = round(sin(t * 2) * 2);
-      c.setTransform(sx, 0, 0, sy, -left * sx, 0);
-      Ocean.draw(c, s, left, right);
+      if (contact && s.carrying && s.combo === 3) {
+        const f = t - contact.time;
+        Sprites.ray(c, 42 + f * 300, 304 - 18 * sin(f * 4), t, 0.91);
+      }
       if (s.index === 2) {
         const g = c.createRadialGradient(x, 325, 15, x, 325, 370);
         g.addColorStop(0, '#05182b00');
@@ -129,6 +175,7 @@
       for (const f of level.flows) current(f, t);
       for (const bar of level.bars) Sprites.bar(c, bar, t);
       if (!s.carrying) target(s, t);
+      pearls(s);
       if (s.phase === 'aim' || s.phase === 'down') {
         if (s.scan > 0) {
           let path = engine.predict();
@@ -171,16 +218,7 @@
       const base = { x: 210, y: 206 + bob },
         p = { x, y: y - 14 };
       const cable = [base];
-      if (y > 277) {
-        const cuts = [277];
-        for (const f of level.flows) for (const h of [f.top, f.bottom]) if (h > 277 && h < y) cuts.push(h);
-        for (const h of cuts) {
-          let cx = x;
-          for (const f of level.flows)
-            cx -= (Math.max(0, Math.min(y, f.bottom) - Math.max(h, f.top)) * f.vx) / 340;
-          if (h < p.y) cable.push({ x: Math.max(18, Math.min(402, cx)), y: h });
-        }
-      }
+      for (const q of engine.cable()) if (q.y < p.y) cable.push(q);
       cable.push(p);
       line(cable, '#061b32', 5);
       line(cable, '#78b3b5', 2.5);
@@ -216,11 +254,31 @@
           );
         Sprites.loot(c, s.index, px, py, t, 0.82 + k * 0.25);
       }
-      Sprites.hook(c, x, y, t, s.magnet, s.carrying);
-      Sprites.sub(c, 210, 174 + bob, t);
+      const jet = s.shift && t - s.shift.time < 0.36 ? s.shift.dir : 0;
+      if (jet || (s.phase === 'up' && s.boost === 'perfect')) {
+        c.save();
+        for (let i = 0; i < 20; i++) {
+          const f = (i * 0.21 + t * 3.7) % 1;
+          c.globalAlpha = 1 - f;
+          c.fillStyle = jet ? '#80fff1' : '#ffdf68';
+          const spread = sin(5.1 * i) * 17;
+          c.fillRect(round(x + (jet ? -jet * (15 + f * 36) : spread)),
+            round(y + (jet ? spread - 15 * f : 16 + 58 * f)), 4, 4);
+        }
+        c.restore();
+      }
+      Sprites.hook(c, x, y, t, s.magnet, s.carrying, s.index >= 3);
+      Sprites.sub(c, 210, 174 + bob, t, {thruster:s.thruster, sonar:s.index>=2, magnet:s.index>=3, jet});
     }
     resize();
-    return { resize, draw };
+    function point(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: left + (clientX - rect.left) * canvas.width / (rect.width * sx),
+        y: (clientY - rect.top) * canvas.height / (rect.height * sy),
+      };
+    }
+    return { resize, draw, point };
   }
   window.DiveView = { create };
 })();

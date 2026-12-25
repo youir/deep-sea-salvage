@@ -228,7 +228,87 @@
     r(32, 7, 2, 2, ice);
     r(30, 9, 2, 1, mint);
   }
-  function sub(c, x, y, t) {
+  // Independent port and starboard water jets. The nozzle always faces outward.
+  function pod({ r, row, line, bolt }) {
+    row(-10, -5, 18, 10, ink, 3);
+    row(-9, -4, 16, 8, copper, 3);
+    row(-9, -4, 15, 6, orange, 2);
+    row(-8, -4, 14, 4, gold, 2);
+    r(-6, -4, 10, 1, cream);
+    r(-6, 2, 12, 1, brown);
+    row(-7, -2, 8, 4, indigo);
+    for (const x of [-6, -4, -2]) r(x, -1, 1, 2, teal);
+    r(2, -4, 2, 8, slate);
+    r(2, -4, 1, 6, alloy);
+    bolt(2, -2);
+    row(5, -5, 6, 10, ink);
+    r(6, -4, 4, 8, steel);
+    r(6, -4, 4, 2, silver);
+    r(7, -3, 2, 7, indigo);
+    r(8, -3, 2, 6, blue);
+    r(9, -2, 1, 4, mint);
+    line(alloy, 6, 2, 7, 3, 9, 3);
+  }
+  function upgrades(c, t, gear) {
+    const { r, row, disc, line, bolt } = brush(c);
+    const pulse = 0.5 + 0.5 * Math.sin(5 * t);
+    if (gear.sonar) {
+      row(7, -16, 8, 5, ink);
+      r(8, -15, 6, 3, steel);
+      r(9, -14, 4, 2, teal);
+      disc(11, -19, 5, ink);
+      disc(11, -19, 4, alloy);
+      disc(11, -19, 3, sea);
+      line(silver, 8, -17, 13, -21, 16, -21);
+      line(mint, 9, -17, 14, -21, 16, -21);
+      r(14, -23, 2, 2, ice);
+      glow(c, 15, -22, 5, teal, 0.28 + 0.38 * pulse);
+      if (pulse > 0.23) line(mint, 17, -25, 19, -24, 20, -22);
+      if (pulse > 0.7) line(teal, 18, -27, 21, -25, 22, -22);
+    }
+    if (gear.magnet) {
+      row(-13, -6, 11, 9, ink, 2);
+      r(-12, -5, 9, 6, sea);
+      r(-11, -4, 2, 4, teal);
+      r(-6, -4, 2, 4, teal);
+      r(-10, 0, 5, 1, mint);
+      r(-11, -4, 2, 1, ice);
+      r(-6, -4, 2, 1, ice);
+    }
+    for (const dir of [-1, 1]) {
+      c.save();
+      c.scale(dir, 1);
+      if (gear.dual) {
+        row(5, 10, 13, 9, ink, 2);
+        row(6, 11, 11, 7, steel);
+        r(7, 12, 9, 5, ink);
+        for (let i = 8; i <= 14; i += 2) {
+          r(i, 12, 1, 5, orange);
+          r(i, 13, 1, 2, sun);
+        }
+        r(10, 17, 3, 1, alloy);
+        bolt(5, 13);
+        bolt(16, 13);
+      }
+      if (gear.thruster) {
+        c.translate(26, 12);
+        if (gear.jet === -dir) {
+          glow(c, 14, 0, 15, teal, 0.7);
+          for (let j = -3; j <= 3; j++) {
+            const n = Math.round(19 - 3 * Math.abs(j) + 3 * Math.sin(t * 43 + j * 2));
+            r(10, j, n, 1, blue);
+            r(10, j, n - 3, 1, teal);
+            r(10, j, n - 7, 1, mint);
+            if (Math.abs(j) < 2) r(10, j, n - 10, 1, ice);
+            if (j % 2) r(12 + n, j, 2, 1, mint);
+          }
+        }
+        stamp(c, 'pod', 24, 12, pod);
+      }
+      c.restore();
+    }
+  }
+  function sub(c, x, y, t, gear = {}) {
     start(c, x, y);
     c.save();
     c.translate(31, 8);
@@ -264,13 +344,14 @@
     row(-35, -blade, 3, 2 * blade + 2, ink);
     r(-34, 1 - blade, 1, 2 * blade, alloy);
     stamp(c, 'hull', 76, 42, hull);
+    if (gear.sonar || gear.magnet || gear.dual || gear.thruster) upgrades(c, t, gear);
     const pulse = 0.5 + 0.5 * Math.cos(t * 4);
     glow(c, -17, -16, 6, '#ff4629', pulse * 0.65);
     r(-18, -17, 2, 1, pulse > 0.42 ? cream : coral);
     glow(c, 31, 8, 9, '#fffca8', 0.28 + 0.12 * pulse);
     c.restore();
   }
-  function hook(c, x, y, t, magnet, carrying) {
+  function hook(c, x, y, t, magnet, carrying, upgraded = false) {
     start(c, x, y);
     const { r, row, line, disc } = brush(c);
     const main = magnet ? teal : gold,
@@ -307,6 +388,20 @@
     disc(0, -4, 3, ink);
     disc(0, -4, 2, steel);
     disc(0, -4, 1, magnet ? teal : cream);
+    if (upgraded) {
+      row(-6, -13, 13, 7, ink);
+      r(-5, -12, 11, 5, magnet ? sea : brown);
+      for (let i = -4; i <= 4; i += 2) {
+        r(i, -12, 1, 5, magnet ? teal : orange);
+        r(i, -11, 1, 2, magnet ? ice : sun);
+      }
+      r(-6, -8, 13, 1, magnet ? mint : steel);
+      if (magnet) {
+        glow(c, 0, -9, 12, teal, 0.4);
+        const y = Math.round(1.5 * Math.sin(t * 12));
+        for (const i of [-1, 1]) line(mint, i * 8, -11, i * 10, -8 + y, i * 9, -7 + y, i * 12, -4);
+      }
+    }
     c.restore();
   }
 
@@ -485,5 +580,134 @@
     }
     c.restore();
   }
-  globalThis.Sprites = { sub, hook, loot, bar };
+  // The manta rolls as the pectoral fins undulate. Keep the snout and the
+  // eyes steady while each successive row of the fin follows the leading edge.
+  const dusk = '#23316c',
+    violet = '#5341a7',
+    lilac = '#a392ff',
+    reef = '#375bc7',
+    lagoon = '#1683cb',
+    foam = '#65f4ec',
+    moon = '#c6fffb';
+  function fin({ r }, side, phase) {
+    const front = side === 1;
+    const h = Math.round(15 + Math.sin(phase) * 2);
+    let edge;
+    for (let i = 0; i <= h; i++) {
+      const u = i / h,
+        y = side * i;
+      const sway = Math.round(u * u * 3 * Math.sin(phase - 1.4 * u));
+      const left = Math.round(-9 + Math.sin(u * Math.PI) * 6 - 4 * u) + sway;
+      const right = Math.round(19 - 14 * u - 16 * u * u) + sway;
+      const w = Math.max(2, right - left + 1);
+      r(left, y, w, 1, ink);
+      r(left + 1, y, w - 2, 1, front ? dusk : violet);
+      r(left + 2, y, w - 4, 1, front ? violet : reef);
+      r(left + Math.round(0.25 * w), y, Math.round(0.75 * w) - 1, 1, front ? reef : lagoon);
+      r(right - Math.round(0.34 * w), y, Math.round(0.34 * w), 1, front ? lagoon : blue);
+      r(right - 2, y, 2, 1, foam);
+      r(right, y, Math.max(1, (edge ?? right) - right), 1, moon);
+      edge = right;
+      r(left, y, 1, front ? lilac : teal);
+      if (i % 3 === 1 && w >= 9) {
+        const a = left + Math.floor(0.5 * w);
+        r(a, y, 2, 1, mint);
+        r(a - 4, y, 1, 1, lilac);
+      }
+    }
+  }
+  function mantaBody({ r, row, line, disc }) {
+    // Far cephalic lobe, then the saddle, mouth and pale belly.
+    line(ink, 17, -6, 25, -9, 30, -9, 27, -5, 21, -3);
+    line(mint, 19, -6, 25, -8, 29, -8, 26, -5);
+    r(22, -6, 5, 2, reef);
+    r(25, -7, 3, 1, lagoon);
+    row(-10, -4, 35, 9, ink, 4);
+    row(-4, -6, 31, 13, dusk, 5);
+    row(10, -6, 18, 13, ink, 4);
+    row(-8, -3, 35, 7, lagoon, 3);
+    row(-4, -5, 30, 11, reef, 4);
+    row(0, -6, 25, 10, lagoon, 4);
+    row(6, -7, 16, 7, blue, 3);
+    line(foam, -5, -2, 5, -6, 10, -7, 18, -7, 23, -5, 26, -3);
+    line(moon, 12, -7, 17, -7, 20, -6);
+    line(reef, -4, 0, 8, -4, 14, -4, 20, -2);
+    line(blue, -7, -1, 0, -3, 8, -5, 12, -5);
+    line(ice, 1, -4, 4, -5);
+    r(7, -3, 2, 1, foam);
+    r(10, -5, 1, 1, moon);
+    r(-1, -1, 2, 1, lilac);
+    r(3, -2, 1, 1, moon);
+    r(14, -5, 2, 1, ice);
+    row(4, 1, 23, 6, blue, 3);
+    row(8, 1, 19, 6, foam, 3);
+    row(11, 2, 14, 4, moon, 2);
+    line(ice, 14, 5, 21, 5, 24, 3);
+    line(dusk, 21, 1, 24, 2, 27, 1);
+    // Luminous cheek, eye and curled near lobe.
+    disc(19, -1, 3, dusk);
+    disc(19, -1, 2, ink);
+    r(18, -1, 3, 2, gold);
+    r(19, -2, 2, 2, ink);
+    r(19, -2, 1, 1, ice);
+    r(16, 2, 2, 1, lilac);
+    r(14, 1, 1, 1, mint);
+    line(ink, 21, 5, 26, 5, 30, 3, 31, 1, 31, 5, 28, 8, 21, 8);
+    line(ink, 20, 6, 22, 8);
+    row(21, 5, 9, 3, reef);
+    r(28, 4, 3, 2, lagoon);
+    line(moon, 21, 5, 26, 5, 30, 3, 31, 1);
+    line(foam, 22, 6, 27, 6, 30, 4, 31, 2);
+    line(lilac, 23, 7, 28, 7, 30, 5);
+    // Small dorsal fin above the tail base.
+    line(teal, -10, -1, -13, -5, -8, -4, -4, -2);
+    line(reef, -10, 0, -12, -4, -7, -2);
+    line(violet, -9, 0, -10, -3, -6, -1);
+  }
+  function ray(c, x, y, t, scale = 1) {
+    start(c, x, y, scale);
+    const phase = t * 2.55;
+    const pulse = 0.5 + 0.5 * Math.cos(phase);
+    const b = brush(c);
+    glow(c, 7, 0, 29, teal, 0.18 + 0.07 * pulse);
+    glow(c, -5, 0, 21, lilac, 0.23);
+    for (let i = 24; i >= 0; i--) {
+      const a = -8 - i,
+        d = i / 24;
+      const yy = Math.round(d * (5 * Math.sin(phase - 5 * d) + 2));
+      if (i < 21) b.r(a, yy, 2, i < 6 ? 3 : 2, dusk);
+      b.r(a, yy - 1, 2, i < 8 ? 2 : 1, i < 7 ? blue : mint);
+      if (i % 4 === 1) b.r(a, yy - 1, 1, 1, ice);
+    }
+    fin(b, -1, phase + 1.7);
+    stamp(c, 'manta', 66, 22, mantaBody);
+    // Keep the near fin below the eye and join it to a curved shoulder.
+    c.save();
+    c.beginPath();
+    c.rect(-21, 1, 39, 19);
+    c.clip();
+    fin(b, 1, phase);
+    c.restore();
+    b.line(foam, -6, 1, 2, -1, 8, -1, 13, 1, 14, 3);
+    b.line(reef, -8, 0, 0, -2, 7, -2, 11, -1);
+    b.line(moon, 2, -1, 7, -1);
+    b.r(4, 2, 2, 1, moon);
+    b.r(8, 3, 1, 1, ice);
+    b.r(10, 1, 1, 1, foam);
+    for (let i = 0; i < 6; i++) {
+      const u = (t * 0.38 + i * 0.323) % 1;
+      const a = Math.round(-8 - 18 * u);
+      const yy = Math.round((i % 2 ? -1 : 1) * (4 + i + 4 * u));
+      c.save();
+      c.globalAlpha *= 0.8 * Math.sin(Math.PI * u);
+      b.r(a, yy, 1, 1, moon);
+      if (i % 3 === 1) {
+        b.r(a - 1, yy, 3, 1, foam);
+        b.r(a, yy - 1, 1, 3, moon);
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+  globalThis.Sprites = { sub, hook, loot, bar, ray };
 })();

@@ -1,0 +1,1246 @@
+@font-face {
+  font-family: DeepPixel;
+  src: url('../assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --ink: #06192f;
+  --mint: #93ffe8;
+  --gold: #ffd05b;
+  --paper: #fffadf;
+  --gap: clamp(16px, 3.8vmin, 54px);
+  --edge: polygon(
+    0 6px,
+    3px 6px,
+    3px 3px,
+    6px 3px,
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 3px,
+    calc(100% - 3px) 3px,
+    calc(100% - 3px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 3px),
+    3px calc(100% - 3px),
+    3px calc(100% - 6px),
+    0 calc(100% - 6px)
+  );
+}
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #03172c;
+  color: var(--paper);
+  font:
+    18px/1.25 DeepPixel,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+}
+#game {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: manipulation;
+  isolation: isolate;
+  user-select: none;
+}
+#game > :not(header, button, #loadout, .controls) {
+  pointer-events: none;
+}
+#game #sea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+.shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    #02253e77 0%,
+    #08244700 16%,
+    transparent 79%,
+    #010e2366 87%,
+    #030e21e8 100%
+  );
+  pointer-events: none;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  background: none;
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: default;
+}
+button:not(:disabled):active {
+  translate: 0 2px;
+}
+button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+  filter: brightness(1.4);
+}
+[hidden] {
+  display: none !important;
+}
+svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  display: block;
+  shape-rendering: crispEdges;
+  flex-shrink: 0;
+}
+.symbols {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+header {
+  position: absolute;
+  left: var(--gap);
+  right: var(--gap);
+  top: max(var(--gap), env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.brand,
+nav,
+.gold,
+.tool,
+.objective,
+.count,
+.row,
+.pair,
+.fact {
+  display: flex;
+  align-items: center;
+}
+nav {
+  gap: 12px;
+  pointer-events: auto;
+}
+.brand {
+  gap: 13px;
+  filter: drop-shadow(0 3px 0 #053248) drop-shadow(0 0 6px #06314a77);
+}
+.brand svg {
+  width: 45px;
+  height: 45px;
+  color: var(--gold);
+}
+h1 {
+  font-size: clamp(25px, 3.6vmin, 42px);
+  letter-spacing: 1px;
+  margin: 0;
+  line-height: 1.1;
+  font-weight: 400;
+  -webkit-text-stroke: 0.55px;
+}
+.brand span {
+  color: #bdfdf5;
+  display: block;
+  font-size: clamp(13px, 1.68vmin, 20px);
+  letter-spacing: 0.16em;
+  margin-top: 4px;
+}
+.square,
+.tool,
+.ghost,
+.row {
+  border: 3px solid #07243e;
+  clip-path: var(--edge);
+  background: #092d46ed;
+  color: #dcfff8;
+  box-shadow:
+    inset 0 2px #529196,
+    inset 0 -3px #05192d;
+}
+.square {
+  width: clamp(45px, 5.7vmin, 60px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.square svg {
+  width: 52%;
+  height: 52%;
+}
+.route {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: max(3.7%, env(safe-area-inset-top));
+  white-space: nowrap;
+  display: grid;
+  gap: 9px;
+  justify-items: center;
+  font-size: clamp(20px, 3vmin, 30px);
+  text-shadow:
+    0 2px #032d45,
+    1px 0 #074360,
+    -1px 0 #074360;
+  filter: drop-shadow(0 1px 3px #02304792);
+  padding: 2px 12px;
+}
+.route > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.route b {
+  font-size: 1.05em;
+  color: #ffde6f;
+  font-weight: 400;
+  border-right: 2px solid #bdfdf5aa;
+  padding-right: 11px;
+}
+.route i {
+  border: solid var(--mint);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+  width: 9px;
+  height: 9px;
+  margin-bottom: 5px;
+}
+#nodes {
+  display: flex;
+  gap: 5px;
+}
+#nodes i {
+  width: clamp(21px, 3.5vmin, 32px);
+  height: 6px;
+  border: 1px solid #052d46;
+  background: #073650a6;
+  transform: none;
+  margin: 0;
+}
+#nodes .passed {
+  background: #64efca;
+}
+#nodes .here {
+  background: #ffd060;
+  border-color: #76492f;
+}
+#depth {
+  position: absolute;
+  left: var(--gap);
+  top: 29%;
+  height: 42%;
+  color: #bcfffc;
+  text-shadow: 0 2px #043952;
+  font-size: 20px;
+}
+#depth div {
+  height: calc(100% - 31px);
+  width: 23px;
+  margin-top: 8px;
+  opacity: 0.78;
+  border-left: 2px solid #b6fffba6;
+  background:
+    repeating-linear-gradient(#bcfffb 0 2px, transparent 2px 20%) 0 0/100% 100% no-repeat,
+    repeating-linear-gradient(#bbfffba6 0 2px, transparent 2px 4%) 0 0/42% 100% no-repeat;
+}
+#loadout {
+  position: absolute;
+  right: var(--gap);
+  top: 49%;
+  display: grid;
+  gap: 16px;
+  transform: translateY(-50%);
+}
+.tool {
+  flex-direction: column;
+  width: 70px;
+  gap: 6px;
+  padding: 11px 0;
+  color: #a6f7ef;
+  font-size: 17px;
+}
+.tool.on {
+  color: var(--gold);
+  box-shadow: inset 0 0 0 2px var(--gold);
+  background: #164d60;
+}
+.objective,
+.count {
+  position: absolute;
+  bottom: max(4%, env(safe-area-inset-bottom));
+  gap: 14px;
+  filter: drop-shadow(0 3px #051429);
+}
+.objective {
+  left: var(--gap);
+}
+.count {
+  right: var(--gap);
+}
+.objective canvas {
+  width: 69px;
+  height: auto;
+  image-rendering: pixelated;
+}
+.count svg {
+  width: 36px;
+  height: 36px;
+  color: #8cd9dc;
+}
+small {
+  display: block;
+  color: #9dd9df;
+  font-size: 16px;
+  margin-bottom: 3px;
+}
+strong {
+  font-weight: 400;
+  font-size: 26px;
+}
+.count strong {
+  color: var(--gold);
+}
+.controls {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(3.7%, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(7px, 1.4vh, 15px);
+  pointer-events: none;
+}
+#hint {
+  width: max-content;
+  font-size: clamp(16px, 2.34vh, 22px);
+  text-align: center;
+  text-shadow:
+    1px 2px #00162c,
+    -1px -1px #00162c,
+    0 0 6px #012040;
+  white-space: nowrap;
+  color: #f0fff7;
+}
+#hint.warn {
+  color: #ffcf6a;
+}
+.gold,
+.ghost {
+  position: relative;
+  justify-content: center;
+  gap: 11px;
+  height: 54px;
+  clip-path: var(--edge);
+  padding: 0 20px;
+  white-space: nowrap;
+  font-size: 21px;
+}
+.gold {
+  background: #ffbe38;
+  box-shadow:
+    inset 0 4px #fff2a0,
+    inset 4px 0 #ffe27f,
+    inset -4px 0 #e49326,
+    inset 0 -6px #c6681f,
+    inset 0 -9px #ee9226;
+  color: #13253a;
+  text-shadow: 0 1px #fff488;
+  padding-bottom: 5px;
+  border: 3px solid #1d263b;
+}
+#drop {
+  width: clamp(220px, 32vh, 326px);
+  height: clamp(56px, 8.5vh, 78px);
+  font-size: clamp(24px, 3.5vh, 34px);
+  letter-spacing: 0.08em;
+  pointer-events: auto;
+}
+#drop:disabled {
+  background: #fec059;
+  filter: saturate(0.6);
+}
+#drop span {
+  -webkit-text-stroke: 0.55px;
+}
+#drop svg {
+  width: 29px;
+  height: 29px;
+}
+kbd {
+  font:
+    16px DeepPixel,
+    sans-serif;
+  letter-spacing: 1px;
+  border: 2px solid #654822;
+  color: #67461c;
+  background: #ffdd79;
+  border-radius: 4px;
+  padding: 3px 6px;
+  box-shadow: 0 2px #a25b26;
+  margin-left: 6px;
+}
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    filter: brightness(1.15);
+  }
+  .square:not(:disabled):hover,
+  .row:not(:disabled):hover,
+  .ghost:hover {
+    background: #145076;
+  }
+}
+dialog {
+  background: transparent;
+  color: var(--paper);
+  padding: 5px;
+  border: 0;
+  max-height: 94%;
+  max-width: min(94vw, 448px);
+  width: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+dialog::backdrop {
+  background: rgba(1, 12, 29, 0.68);
+}
+.window {
+  position: relative;
+  padding: clamp(18px, 3vh, 30px) clamp(16px, 3.4vw, 30px);
+  border: 4px solid #071932;
+  box-shadow:
+    inset 0 0 0 2px #48899b,
+    inset 0 -8px #03192d;
+  background: linear-gradient(#0c3953, #081d37);
+  clip-path: var(--edge);
+  text-align: center;
+}
+.close {
+  position: absolute;
+  right: 13px;
+  top: 13px;
+  width: 39px;
+}
+h2,
+h3 {
+  font-weight: 400;
+  margin: 0;
+}
+h2 {
+  font-size: 28px;
+  line-height: 1.3;
+  margin-bottom: 15px;
+}
+h3 {
+  font-size: 21px;
+  color: var(--gold);
+}
+.kicker {
+  font-size: 17px;
+  letter-spacing: 2px;
+  color: var(--mint);
+  margin-bottom: 8px;
+}
+.story,
+.tip {
+  font:
+    16px/1.65 'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  color: #c8eceb;
+  margin: 14px auto;
+}
+.story {
+  text-align: left;
+}
+.tip {
+  font-size: 14px;
+  margin-bottom: 0;
+}
+.bigItem {
+  width: 145px;
+  height: 108px;
+  image-rendering: pixelated;
+  display: block;
+  margin: 4px auto;
+  background: radial-gradient(ellipse, #2a829697, transparent 70%);
+}
+.row {
+  width: 100%;
+  gap: 12px;
+  text-align: left;
+  padding: 9px 13px;
+  min-height: 56px;
+  margin-top: 8px;
+}
+.row b {
+  font-weight: 400;
+  color: var(--gold);
+}
+.row small {
+  margin: 0 0 0 auto;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.row canvas {
+  image-rendering: pixelated;
+  width: 46px;
+  height: 36px;
+}
+.row:disabled {
+  opacity: 0.53;
+  box-shadow: none;
+}
+.row.active {
+  box-shadow: inset 0 0 0 2px #56d9c8;
+}
+.pair {
+  gap: 10px;
+  justify-content: center;
+  margin-top: 18px;
+}
+.pair > * {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 7px;
+  font-size: 19px;
+}
+.full {
+  width: 100%;
+  margin-top: 14px;
+}
+.fact {
+  justify-content: center;
+  gap: 25px;
+  padding: 12px 0;
+  border-block: 2px dashed #326171;
+  margin: 15px 0;
+  color: var(--mint);
+  font-size: 17px;
+}
+.medal {
+  color: var(--gold);
+  font-size: 24px;
+  letter-spacing: 6px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  kbd {
+    display: none;
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  :root {
+    --gap: clamp(11px, 3.5vw, 23px);
+  }
+  header {
+    top: max(1.8%, env(safe-area-inset-top));
+  }
+  .brand {
+    gap: 7px;
+  }
+  .brand svg {
+    width: 30px;
+    height: 30px;
+  }
+  .brand h1 {
+    font-size: clamp(18px, 5.1vw, 27px);
+  }
+  .brand span {
+    font-size: clamp(11px, 2.8vw, 14px);
+    margin-top: 2px;
+  }
+  nav {
+    gap: 6px;
+  }
+  .square {
+    width: clamp(37px, 10.8vw, 46px);
+    border-width: 2px;
+  }
+  .route {
+    top: max(8%, calc(env(safe-area-inset-top) + 44px));
+    gap: 5px;
+    font-size: clamp(17px, 2.45vh, 23px);
+  }
+  #nodes {
+    gap: 3px;
+  }
+  #nodes i {
+    height: 5px;
+    width: 21px;
+  }
+  #depth {
+    top: 19%;
+    font-size: 15px;
+    height: auto;
+  }
+  #depth div {
+    display: none;
+  }
+  .count,
+  .objective {
+    bottom: max(3%, env(safe-area-inset-bottom));
+    height: clamp(48px, 7.2vh, 65px);
+    gap: 0;
+  }
+  .objective canvas,
+  .count svg {
+    display: none;
+  }
+  small {
+    font-size: 13px;
+  }
+  .objective strong,
+  .count strong {
+    font-size: clamp(15px, 4.4vw, 22px);
+  }
+  .count {
+    font-size: 16px;
+    text-align: right;
+  }
+  .controls {
+    bottom: max(3%, env(safe-area-inset-bottom));
+    gap: 1.25vh;
+  }
+  #drop {
+    height: clamp(48px, 7.2vh, 65px);
+    width: clamp(145px, 42vw, 228px);
+    font-size: clamp(20px, 3vh, 26px);
+    gap: 7px;
+  }
+  #drop svg {
+    width: 23px;
+    height: 23px;
+  }
+  #hint {
+    font-size: clamp(14px, 4vw, 18px);
+    max-width: 97vw;
+    white-space: normal;
+  }
+  #loadout {
+    top: 22%;
+    right: 7px;
+    gap: 7px;
+  }
+  .tool {
+    width: 49px;
+    padding: 7px 0;
+    gap: 3px;
+    font-size: 14px;
+    border-width: 2px;
+  }
+  .tool svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+@media (max-height: 620px) and (orientation: landscape) {
+  :root {
+    --gap: 11px;
+  }
+  header {
+    top: 10px;
+  }
+  .brand h1 {
+    font-size: 19px;
+  }
+  .brand span {
+    display: none;
+  }
+  .brand svg {
+    width: 27px;
+    height: 27px;
+  }
+  nav {
+    gap: 5px;
+  }
+  .square {
+    width: 36px;
+  }
+  .route {
+    top: 2%;
+    gap: 3px;
+    font-size: 16px;
+  }
+  #depth {
+    top: 24%;
+    font-size: 15px;
+  }
+  #drop {
+    height: 39px;
+    font-size: 17px;
+    width: 155px;
+    box-shadow:
+      inset 0 2px #fff7a6,
+      inset 0 -3px #c67922;
+    padding: 0;
+  }
+  #drop svg {
+    width: 19px;
+  }
+  kbd {
+    display: none;
+  }
+  .controls {
+    bottom: 1%;
+    gap: 2px;
+  }
+  #hint {
+    font-size: 14px;
+  }
+  .count,
+  .objective {
+    bottom: 2%;
+    height: 39px;
+  }
+  small {
+    font-size: 13px;
+  }
+  .count strong,
+  .objective strong {
+    font-size: 17px;
+  }
+  .tool {
+    width: 51px;
+    font-size: 13px;
+    padding: 6px 0;
+  }
+  .tool svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-width: 370px) {
+  .brand svg {
+    display: none;
+  }
+  .count small,
+  .objective small {
+    font-size: 12px;
+  }
+  .objective strong {
+    font-size: 14px;
+  }
+  .row {
+    gap: 7px;
+    font-size: 16px;
+    padding-inline: 7px;
+  }
+  .route {
+    gap: 4px;
+    font-size: 16px;
+    top: 9%;
+  }
+}
+#nodes.tanks i {
+  height: 8px;
+  width: 34px;
+  margin: 0 2px;
+}
+#nodes.tanks i.empty {
+  background: #9d3f41;
+}
+.recordText {
+  color: var(--mint);
+  font-size: 17px;
+}
+@media (max-height: 620px) and (orientation: portrait) {
+  .tool {
+    padding: 5px 0;
+    gap: 2px;
+  }
+  #loadout {
+    top: 22%;
+  }
+  .controls {
+    bottom: 1.5%;
+    gap: 5px;
+  }
+  .count,
+  .objective {
+    bottom: 1.5%;
+  }
+  .kicker {
+    font-size: 14px;
+  }
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  #loadout {
+    top: 50%;
+  }
+  .brand svg {
+    display: none;
+  }
+}
+
+/* 船舵与放钩共用触控区域，按钮不遮住落点和两侧的读数。 */
+#helm {
+  pointer-events: auto;
+  display: flex;
+  width: clamp(240px, 37vh, 330px);
+  height: clamp(56px, 8.5vh, 78px);
+  gap: 8px;
+}
+#helm button {
+  flex: 1;
+  padding-inline: 3px;
+  height: 100%;
+  font-size: clamp(20px,3vh,26px);
+  gap: 4px;
+}
+#helm button:disabled {
+  filter: saturate(0.25) brightness(0.75);
+}
+#helm button.lit, #drop.lit {
+  background: #86ffe5;
+  box-shadow: inset 0 4px white, inset 4px 0 #d5fff0, inset -4px 0 #29bfb9, inset 0 -7px #17867f;
+  text-shadow: 0 1px #dbfff5;
+}
+#reel {
+  position: relative;
+  width: min(215px,52vw);
+  height: 14px;
+  border: 3px solid #06192f;
+  outline: 1px solid #99dddb;
+  background: linear-gradient(to right,#144765 45.42%,#ffc34b 45.42% 87.68%, #144765 87.68%);
+}
+#reel i {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 5px;
+  left: var(--needle);
+  transform: translateX(-50%);
+  background: #fff;
+  box-shadow: 0 0 0 2px #03192d;
+}
+.echo {
+  color: #affbe4;
+  font-size: 16px;
+  line-height: 1.45;
+  margin: 12px 0;
+}
+.scenes {
+  margin-top: 17px;
+  padding-top: 12px;
+  border-top: 2px dashed #326171;
+}
+.scenes > div {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.scenes button {
+  flex: 1;
+  padding: 5px 2px 9px;
+  font-size: clamp(14px, 4vw, 17px);
+  height: auto;
+}
+.scenes i {
+  display: block;
+  background: linear-gradient(#28acae,#104c73 62%,#041f3d);
+  height: 22px;
+  margin: 0 4px 5px;
+}
+.scenes [data-theme='1'] i {
+  background: linear-gradient(140deg,#096481,#7dffe4,#168789 54%,#0a3356);
+}
+.scenes [data-theme='2'] i {
+  background: linear-gradient(#ff9869,#954790,#412c6e);
+}
+.scenes [aria-pressed='true'] {
+  color: var(--gold);
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.scenes :disabled {
+  opacity: .55;
+}
+.tip:empty { display:none; }
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  #helm {
+    height: clamp(48px, 7.2vh, 65px);
+    width: clamp(142px, 42vw, 228px);
+    gap: 4px;
+  }
+  #helm button { font-size: clamp(17px, 5vw, 22px); }
+  #drop { width: clamp(138px,42vw,228px); }
+  #hint { line-height: 1.15; }
+  .window { padding: 18px 15px 23px; }
+  .fact { gap: 12px; font-size: 16px; }
+  .medal { font-size: 20px; letter-spacing: 3px; }
+  .story { margin: 9px 0; line-height: 1.45; }
+  .bigItem { width: 100px; height: 78px; }
+  .row { min-height: 46px; padding-block: 5px; margin-top: 5px; }
+}
+@media (max-height: 620px) {
+  #reel { height: 9px; }
+  #hint { font-size: 14px; }
+  .window { padding: 14px 11px 20px; }
+  .kicker { margin-bottom: 4px; }
+  .bigItem { height: 52px; width: 67px; }
+  .window h2 { margin-bottom: 8px; font-size: 22px; }
+  .window h3 { font-size: 17px; }
+  .window .story,.window .echo { font-size: 14px; margin: 6px auto; }
+  .fact { padding: 7px 0; margin: 8px 0; }
+  .pair,.full,.tip { margin-top: 9px; }
+  .pair button,.full { height: 44px; font-size: 17px; }
+}
+@media (orientation: landscape) and (max-height: 620px) {
+  #helm { width: 170px; height: 39px; }
+}
+
+/* 驾驶时只保留航道信息与船体读数。 */
+.piloting #depth div, .piloting .objective canvas, .piloting .count svg { display: none; }
+.piloting #depth {
+  height: auto;
+  top: 18%;
+  background: #04243ddb;
+  padding: 4px 7px;
+  color: #afffe4;
+  font-size: clamp(14px, 2vh, 19px);
+}
+#nodes .damage { background: #ff8655; }
+.slow #meters::after {
+  display: block;
+  content: '慢速';
+  color: #ffde73;
+  font-size: 14px;
+  text-align: center;
+}
+#speed[aria-pressed="true"] { color: var(--gold); }
+@media (max-width: 370px) {
+  #item + div strong { font-size: 13px; }
+  #helm { width: 134px; }
+}
+
+/* 自由探索。保留旧版画布的 420 × 760 坐标与海景，触控区落在航道外。 */
+.voyage #depth,.voyage .objective,.voyage .count,.voyage .controls,.voyage #loadout { display: none; }
+.voyage #sea { touch-action: none; cursor: crosshair; }
+#game #reefTools {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  text-align:center;
+  text-shadow:0 2px 3px var(--ink);
+}
+#reefTools button {pointer-events:auto}
+.voyage #nodes {
+  justify-content: center;
+  align-items:center;
+  font-size: clamp(13px,2vh,19px);
+  color: #fff6c6;
+  gap: 8px;
+}
+.voyage #nodes .hp {color:#ffab99}
+#reefCount,#reefHint,#reefActions,#haul {
+  position:absolute;
+  left:50%;
+  width:min(95vw,65vh);
+  transform:translateX(-50%);
+}
+#reefCount {
+  bottom:13.4%; font-size:clamp(13px,2.2vh,20px);
+  color:#9affec;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(6px,2.5vw,18px);
+}
+#reefCount strong {color:#ffdf81; font-size:inherit}
+#reefCount .danger { color: #ffae93; }
+#reefHint { bottom:9.9%; color:var(--paper); font-size:clamp(14px,min(4.1vw,2.35vh),22px); }
+#reefActions {
+  bottom:max(1.25%,env(safe-area-inset-bottom));
+  height:clamp(39px,7.2vh,68px);
+  display:flex;
+  justify-content:center;
+  gap:clamp(3px,1.2vw,10px);
+}
+#reefActions button,#haul button {
+  padding:1px 7px 4px;
+  font-size:clamp(15px,min(4.1vw,2.34vh),22px);
+  display:flex;
+  height:100%;
+  flex:1;
+  gap:5px;
+  align-items:center;
+  justify-content:center;
+}
+#reefActions button svg {width:1.05em;height:1.05em}
+#reefActions [aria-pressed=true],#haul #partner {
+  color:#0b2441;
+  background:#ffcd53;
+  box-shadow:inset 0 4px #fff1a1,inset 0 -5px #bf671d,inset 0 -8px #ee9d33;
+}
+#reefActions button:disabled {color:#9ec4c8;background:#0b2e42;}
+#reefActions #undo {max-width:25%;}
+#reefActions #pulse.charged {color:var(--gold);border-color:#f8db7a}
+#haul {display:flex;align-items:center;left:auto;right:var(--gap);top:18%;width:auto;gap:10px;transform:none;flex-direction:column-reverse}
+#haul button {font-size:clamp(14px,2.1vh,19px);padding:10px 12px 13px;flex:none;height:auto;}
+#haul #returnPort {color:#ffe082}
+.voyage .route {gap:5px}
+.voyage .route b {color:#ffe57e}
+.voyage #modal .story {line-height:1.48}
+.voyage .window canvas {image-rendering:pixelated}
+.voyage .row small{white-space:normal;text-align:right}
+.voyage .row b {min-width:1.5em}
+.relics {display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0;}
+.relics figure {margin:0;min-width:30%;font-size:16px;color:#ffe480}
+.relics canvas {display:block;width:78px;height:65px;margin:auto;background:radial-gradient(ellipse,#326f8690,transparent 72%)}
+.voyage .logEntry {padding:9px 7px;display:flex;gap:11px;text-align:left;align-items:center;border-bottom:1px dashed #426579}
+.logEntry canvas {width:58px;height:52px;}
+.logEntry small {line-height:1.4;margin-top:3px;font-size:14px}
+#gearBar {display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+#gearBar .ghost {font-size:16px;padding-inline:6px;flex:1;height:42px}
+#gearBar [aria-pressed=true]{color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
+#gearNote {margin:0 0 8px;color:#b2eee6;font-size:15px;}
+.voyage h3 {line-height:1.3}
+.voyage .kicker {padding-inline:18px;letter-spacing:1px}
+.voyage .full {font-size:clamp(16px,5vw,21px)}
+@media (max-aspect-ratio: 1/1),(max-width:760px) {
+  .voyage .route {top:max(7.4%,calc(env(safe-area-inset-top) + 43px));gap:3px;}
+  .voyage #nodes {font-size:clamp(13px,1.85vh,16px)}
+  #haul {top:9%;right:2%;gap:3px;flex-direction:row;}
+  #haul button {font-size:clamp(13px,3.5vw,15px);padding:7px 7px 10px;min-height:38px;}
+  #haul #partner {position:fixed;left:2vw;max-width:21vw;padding:6px 3px 9px;}
+  #reefActions button {font-size:clamp(14px,3.9vw,20px);padding-inline:4px;gap:3px;border-width:2px}
+  #reefCount {gap:3vw;}
+}
+@media(max-width:370px),(max-height:640px) {
+  #reefActions button svg{display:none}
+  .voyage .route{font-size:16px;}
+  #reefHint {font-size:13px}
+  #reefCount {font-size:13px}
+  .voyage .fact{font-size:14px}
+  .relics canvas {width:63px;height:53px;}
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #reefCount {bottom:16%;width:90vw}
+  #reefActions {height:34px; bottom:0.5%}
+  #reefActions button {font-size:13px}
+  #reefHint {bottom:10.3%;width:90vw}
+  .voyage .route {top:1%;gap:1px;}
+  #haul {top:18%;right:2%}
+}
+/* 远征仪表和船坞。血量直接显示，点信号带可展开本航次配置。 */
+.voyage #nodes { gap: .55em; }
+.life {display:inline-flex;align-items:center;gap:5px;color:#fff7d9;line-height:1.2;white-space:nowrap}
+.heart {width:.96em;height:.88em;background:#ff6b64;box-shadow:inset 0 .18em #ffb19b;clip-path:polygon(0 15%,14% 15%,14% 0,39% 0,39% 15%,61% 15%,61% 0,86% 0,86% 15%,100% 15%,100% 56%,87% 56%,87% 70%,73% 70%,73% 85%,60% 85%,60% 100%,40% 100%,40% 85%,27% 85%,27% 70%,13% 70%,13% 56%,0 56%)}
+.life .cells {display:flex;gap:2px;padding:2px;background:#061e33;box-shadow:0 1px #81d4d6}
+.cells span {width:.79em;height:.61em;background:#304956}
+.cells .filled {background:#5ff4be;box-shadow:inset 0 2px #c1ffef,inset 0 -2px #2ca691}
+.life.critical .filled {background:#ff654f;box-shadow:inset 0 2px #ffc091,inset 0 -2px #c33128}
+.life em {font-style:normal;color:#a3fdff}
+#haul #returnPort.critical {color:#fff0da;background:#a53337}
+.life.critical {color:#ffb69e}
+.life.hurt {animation:hurt .5s ease-out}
+.life.healed {animation:heal .6s ease-out}
+@keyframes hurt {20%,60% {transform:translateX(3px);filter:drop-shadow(0 0 7px red)} 40% {transform:translateX(-3px)}}
+@keyframes heal {40% {transform:scale(1.12);filter:drop-shadow(0 0 5px #6fffcb)}}
+#dockBtn {position:absolute;left:var(--gap);top:18%;height:42px;padding-inline:14px;font-size:clamp(15px,2.1vh,19px)}
+#dockBtn.afford,#haul #returnPort.valuable {box-shadow:inset 0 0 0 2px #ffda6c,inset 0 -5px #98562d;color:#ffdd7b}
+#signalTag {position:absolute;left:50%;transform:translateX(-50%);top:12%;min-height:29px;background:#062c43cc;clip-path:var(--edge);padding:5px 13px;color:#ffe698;font-size:clamp(13px,2vh,18px);max-width:94vw;white-space:nowrap}
+#signalTag::before {content:"";width:7px;height:7px;background:currentColor;display:inline-block;transform:rotate(45deg);margin:0 7px 2px 0}
+#signalTag.taken {color:#a4fff1}
+#signalTag.hiddenPrize {color:#ffe764;background:#563865}
+#signalTag:enabled:hover {background:#0c3d56}
+#modal:is([data-panel=port],[data-panel=found]) .window {padding:18px 16px 22px;}
+#modal:is([data-panel=port],[data-panel=found]) .full {height:46px;margin-top:9px}
+#modal:is([data-panel=port],[data-panel=found]) h2 {margin:0 0 5px;font-size:25px}
+#modal:is([data-panel=port],[data-panel=found]) .kicker {margin-bottom:4px;padding:0;font-size:16px}
+#modal:is([data-panel=port],[data-panel=found]) .relics {gap:5px;margin:6px auto}
+#modal:is([data-panel=port],[data-panel=found]) .relics figure {min-width:22%;font-size:15px}
+#modal:is([data-panel=port],[data-panel=found]) .relics canvas {height:51px;width:61px}
+.tech,.yield,.goldDrop,#forecast {margin:6px auto;color:#c0ebec;font-size:16px;line-height:1.35}
+.goldDrop,#forecast b {color:var(--gold);font-weight:400}
+.risk {display:flex;justify-content:space-evenly;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;color:#ffb596;font-size:16px;border-top:2px dashed #356078;padding-top:9px}
+.yield {color:var(--mint);margin-bottom:1px}
+.forkTitle {font-size:16px;margin:13px 0 8px;color:#ceeeef}
+.fork {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fork button,.modify {background:#092740;clip-path:var(--edge);box-shadow:inset 0 0 0 2px #27536d;padding:10px 4px;line-height:1.3;font-size:15px}
+.fork button {display:grid;gap:4px;align-content:start}
+.fork button span {color:#85eddc}
+.fork button.redPath span {color:#ffab90}
+.fork button[aria-pressed=true] {background:#134b59;box-shadow:inset 0 0 0 2px #7bffe3,inset 0 -5px #328c8f}
+.fork button.redPath[aria-pressed=true] {background:#543341;box-shadow:inset 0 0 0 2px #ffa179,inset 0 -5px #b5554b}
+.fork b {color:var(--gold);font-size:20px;font-weight:400}
+.fork small,.modify small {font-size:15px;color:#d4eee8}
+#forecast {margin:10px 0 0}
+.shipInfo {display:flex;align-items:center;justify-content:center;gap:4%;padding:5px 0;background:radial-gradient(ellipse at 26% 55%,#175573,#05243c 75%);box-shadow:inset 0 0 0 2px #266179;clip-path:var(--edge);margin:8px 0}
+.shipInfo canvas {width:42%;height:auto;max-width:166px}
+.shipInfo div {display:grid;gap:4px;text-align:left}
+.shipInfo b,.modify b {font-weight:400;color:#ffe282}
+.shipInfo small {color:#a2efe3;font-size:15px}
+.modify {display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;margin:7px auto 0;padding:9px 12px;font-size:17px}
+.modify small {display:block;margin-top:3px}
+.modify strong {color:var(--mint);font-weight:400;font-size:16px}
+.modify:enabled {background:#115065;box-shadow:inset 0 0 0 2px #4ba9ac,inset 0 -4px #102f44}
+.modify:disabled strong {color:#9bb9c3}
+.modify:disabled b {color:#c3d4db}
+@media (max-aspect-ratio:1/1),(max-width:760px) {
+ #dockBtn {top:9%;left:2%;font-size:clamp(13px,3.5vw,15px);height:38px;padding:7px 10px 10px}
+ #signalTag {top:max(14.5%,calc(env(safe-area-inset-top) + 90px));font-size:clamp(13px,1.85vh,17px)}
+ .voyage #nodes {font-size:clamp(13px,1.85vh,17px)}
+}
+@media (max-width:370px),(max-height:660px) {
+ #modal:is([data-panel=port],[data-panel=found]) .window {padding:13px 11px 18px}
+ .fork button {font-size:13px;padding:7px 2px;gap:2px}
+ .fork small,.tech,.yield,#forecast,.modify small,.risk,.goldDrop {font-size:14px}
+ #modal:is([data-panel=port],[data-panel=found]) .relics figure {font-size:14px}
+ #modal:is([data-panel=port],[data-panel=found]) .relics canvas {width:54px;height:45px}
+ .life {gap:3px}
+ .cells span {width:.63em}
+ .modify {font-size:16px}
+ .shipInfo {font-size:16px}
+ #signalTag {font-size:13px;min-height:23px;padding:4px 10px}
+}
+@media (max-height:540px) and (orientation:landscape) {
+ #signalTag {top:17%;font-size:12px}
+ #dockBtn {top:18%;left:2%}
+}
+@media (prefers-reduced-motion:reduce) {.life.hurt,.life.healed {animation:none}}
+#paint,#scanLoot {display:block;margin:7px auto 1px;font-size:15px;line-height:1.28;min-height:34px;padding:4px 12px;box-shadow:inset 0 0 0 1px #4ca5aa;background:#133d51;color:#a0ffeb;clip-path:var(--edge)}
+#paint[aria-pressed=true] {background:#234055;color:#f2c1ff}
+.quest {color:#b4d2ff;font-size:15px;margin-top:5px}
+.fork button strong {font-weight:400;font-size:17px}
+.fork button .ability {font-size:16px}
+.fork button {gap:2px}
+.fork small[data-scan] {font-size:14px;color:#ffe483}
+.fork b {font-size:18px}
+#gearBar {display:grid;grid-template-columns:repeat(auto-fit,minmax(48px,1fr))}
+#gearBar .ghost {padding-inline:3px}
+#reefTools #returnPort {font-variant-numeric:tabular-nums}
+@media(max-width:370px),(max-height:660px) {
+ #modal:is([data-panel=port],[data-panel=found]) .full {height:40px;margin-top:6px}
+ #modal:is([data-panel=port],[data-panel=found]) .kicker {font-size:14px}
+ .voyage #nodes {font-size:12px;gap:4px}
+ #nodes .life {gap:2px}
+ #nodes .cells {gap:1px}
+ #nodes .cells span {width:7px;height:8px}
+ .voyage .route>span:first-child {gap:9px}
+ #haul #returnPort {padding-inline:5px;font-size:12px}
+ #haul #partner {font-size:12px;padding-inline:4px}
+ #signalTag {max-width:96%;font-size:12px;padding-inline:8px}
+ .forkTitle {font-size:14px;margin:9px 0 6px}
+ .fork button strong,.fork b {font-size:16px}
+ .fork button {line-height:1.22}
+ .quest {font-size:13px}
+ #gearBar {grid-template-columns:repeat(auto-fit,minmax(61px,1fr))}
+ #gearBar .ghost {height:34px}
+ .risk {margin-top:5px;padding-top:7px}
+ #forecast {margin-top:6px}
+}
+@media (max-height:620px) {
+ #modal[data-panel=found] .window {padding:10px 10px 14px}
+ #modal[data-panel=found] h2 {font-size:21px;margin-bottom:2px}
+ #modal[data-panel=found] .relics {margin:3px auto}
+ #modal[data-panel=found] .tech,#modal[data-panel=found] .goldDrop {margin:3px auto}
+ #modal[data-panel=found] .relics canvas {height:39px;width:47px}
+ #modal[data-panel=found] .forkTitle {margin:6px auto 4px}
+ #modal[data-panel=found] .fork button {padding-block:5px}
+ #modal[data-panel=found] .yield {margin-top:3px}
+}
+/* 0.5 秘宫。延续原 dialog，窄屏保证石板和离开按钮都能点到。 */
+#enterShrine,.setStatus {
+  display:flex;align-items:center;justify-content:center;gap:12px;width:100%;
+  padding:5px 8px;margin:8px auto 0;
+  clip-path:var(--edge);
+  background:linear-gradient(100deg,#33234d,#16394e);
+  box-shadow:inset 0 0 0 2px #846caf,inset 0 -5px #172344;
+}
+#enterShrine {min-height:52px;text-align:left;font-size:18px;color:#ffe197}
+#enterShrine canvas {width:52px;height:44px;flex:none}
+#enterShrine small {display:block;color:#f0c9ff;font-size:14px}
+#enterShrine strong {font-weight:400;color:#97f7ee;margin-left:auto;font-size:16px;white-space:nowrap}
+.setStatus {display:grid;gap:3px;font-size:15px;padding:10px}
+.setStatus b {color:#ffe197;font-weight:400}
+.setStatus span {color:#b3faef;font-size:14px}
+#reefActions #summonTide:enabled {background:#392655;color:#ffc4ff;box-shadow:inset 0 2px #b893ee,inset 0 -4px #1b1939}
+#reefActions:has(#summonTide:not([hidden])) button svg {display:none}
+#reefActions:has(#summonTide:not([hidden])) button {padding-inline:3px}
+#modal[data-panel=shrine] {width:min(416px,96vw);max-width:96vw}
+#modal[data-panel=shrine] .window {padding:14px 16px 19px;background:linear-gradient(#092e4a,#0a1733 60%,#132645)}
+#modal[data-panel=shrine] .kicker {font-size:15px;margin:0}
+#modal[data-panel=shrine] h2 {font-size:25px;line-height:1.15;margin:3px auto 8px}
+.guardianScene {position:relative;width:100%;margin:auto;overflow:hidden;clip-path:var(--edge)}
+#monster {display:block;width:100%;aspect-ratio:320/136}
+#strike {position:absolute;left:56%;top:40%;color:#fff08b;opacity:0;font-size:32px;text-shadow:0 3px #89261e,2px 1px #89261e,-2px 1px #89261e;pointer-events:none}
+#monsterHp,#shrineStats,#shrineActions {display:flex;justify-content:space-between;align-items:center;gap:8px}
+#monsterHp {margin:0 auto;padding:5px 10px 6px;background:#071526}
+#monsterHp b {font-size:16px;font-weight:400;color:#ffccb5}
+#beastBar {flex:1;height:10px;background:#322442;box-shadow:0 0 0 2px #030d22}
+#beastBar i {display:block;height:100%;background:#fa657f;box-shadow:inset 0 2px #ffa08d,inset 0 -2px #ac435f;transition:width .24s ease-out}
+#shrineStats {font-size:17px;padding:9px 5px 0;color:#84f8de}
+#shrineStats.alert {color:#ff998d}
+#stoneHint {font-size:16px;line-height:1.3;min-height:1.3em;color:#ffe396;margin:8px 0}
+#stones {position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:3px;width:min(100%,37vh,308px);margin:0 auto;overflow:hidden}
+#stones button {position:relative;display:block;aspect-ratio:1;width:100%}
+#stones canvas {display:block;width:100%;height:100%;pointer-events:none}
+#stones .runeSpark {position:absolute;top:0;left:0;z-index:1;filter:brightness(1.8)}
+#stones .linked {filter:brightness(1.44);background:#45839a;clip-path:var(--edge)}
+#stones.spent {opacity:.46}
+#shrineActions {margin-top:12px}
+#shrineActions button,#shrineWin button {flex:1;min-height:42px;height:auto;font-size:16px;white-space:normal;padding:9px 6px 12px}
+#ritual-leave {max-width:53%;margin:auto;font-size:15px}
+#ritual-blast {color:#ccafff}
+#shrineWin h3 {margin-top:10px}
+#shrineWin button {width:100%;margin-top:8px;font-size:18px}
+.offerOrb {display:flex;gap:5px;align-items:center;margin:10px auto;text-align:left;color:#f6beff;line-height:1.4;font-size:18px}
+.offerOrb canvas {width:23%;height:auto}
+.offerOrb small {display:block;color:#d8e9ff;font-size:15px}
+@media (max-width:370px),(max-height:670px) {
+  #modal[data-panel=shrine] .window {padding:8px 12px 14px}
+  #modal[data-panel=shrine] .kicker {font-size:13px}
+  #modal[data-panel=shrine] h2 {font-size:20px;margin:3px 0}
+  #shrineStats {padding-top:4px;font-size:15px}
+  #monsterHp {padding:3px 8px 4px}
+  #monsterHp b,#stoneHint {font-size:14px}
+  #stoneHint {margin:5px 0}
+  #shrineActions {margin-top:6px}
+  #shrineActions button {font-size:14px;min-height:39px;padding:6px 4px 10px}
+  #stones {width:min(37.5vh,96%)}
+  #enterShrine {margin-top:5px;gap:5px;min-height:46px;padding:4px 8px;font-size:16px}
+  #enterShrine small,#enterShrine strong {font-size:13px}
+  #enterShrine canvas {width:43px;height:36px}
+}
+.tripLoot {margin:5px auto 0;width:100%;background:#081c3577}
+.tripLoot summary {font-size:16px;color:#ffdd83;cursor:pointer;padding:8px}
+.tripLoot[open] .relics {padding:0 3px 8px}
+.voyage #signalTag {text-overflow:ellipsis;overflow:hidden}
+#modal[data-panel=shrine] #stones button:focus-visible {outline:2px solid #ffe48a;outline-offset:-4px;border-radius:10px}
+@media(max-height:660px) {
+  #modal[data-panel=port] .setStatus {display:grid;font-size:14px;gap:2px;padding:5px 2px}
+  #modal[data-panel=port] .setStatus span {font-size:12px}
+  #modal[data-panel=port] .modify {padding:7px 9px;font-size:15px}
+  #modal[data-panel=port] .tripLoot summary {font-size:14px;padding:6px}
+  #modal[data-panel=port] .shipInfo {margin-block:4px}
+  #modal[data-panel=shrine] #shrineActions button {padding:6px 2px 10px}
+}
+
+/* 原生触屏驾驶不能被浏览器平移或缩放手势抢走。 */
+#game.driving #sea {touch-action:none;cursor:crosshair}

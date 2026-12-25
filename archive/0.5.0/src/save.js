@@ -20,9 +20,27 @@
       }
     }
     const index = Number.isSafeInteger(source.index) ? source.index : 0;
+    // 装备从原主线成绩推导，旧存档无须重新通关。支线有独立的连续记录。
+    const rescue = [0, 0, 0];
+    if (best[3] && Array.isArray(source.rescue)) {
+      for (let i = 0; i < rescue.length; i++) {
+        const n = source.rescue[i];
+        if (!Number.isSafeInteger(n) || n < 2) break;
+        rescue[i] = n;
+      }
+    }
+    const echoes = best.map((score, i) => {
+      const rank = source.echoes?.[i];
+      return score && (rank === 1 || rank === 2) ? rank : 0;
+    });
     return {
       index: Math.max(0, Math.min(index, completed, COUNT - 1)),
       best,
+      echoes,
+      rescue,
+      escapeBest: best[0] && Number.isSafeInteger(source.escapeBest) && source.escapeBest > 0 ? source.escapeBest : 0,
+      slow: source.slow === true,
+      theme: (source.theme === 1 && echoes.some(Boolean)) || (source.theme === 2 && rescue[2]) ? source.theme : 0,
       sound: typeof source.sound === 'boolean' ? source.sound : true,
       // 深渊连胜独立于五关的最低钩数，旧存档默认从零开始。
       record: Number.isSafeInteger(source.record) && source.record > 0 ? source.record : 0
@@ -34,7 +52,12 @@
     for (let i = 0; i < COUNT; i++) {
       const score = other.best[i];
       if (score && (!current.best[i] || score < current.best[i])) current.best[i] = score;
+      current.echoes[i] = Math.max(current.echoes[i], other.echoes[i]);
     }
+    other.rescue.forEach((n, i) => {
+      if (n && (!current.rescue[i] || n < current.rescue[i])) current.rescue[i] = n;
+    });
+    current.escapeBest = Math.max(current.escapeBest, other.escapeBest);
     current.record = Math.max(current.record, other.record);
     return current;
   }

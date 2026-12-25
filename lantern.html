@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#061628" />
+    <title>深海打捞探险 · 暗海夺宝</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="src/lantern.css" />
+  </head>
+  <body>
+    <main id="bay">
+      <canvas
+        id="scene"
+        width="840"
+        height="1520"
+        aria-label="拖动潜水，松手停止。方向键游动，空格开枪，X 抛箱，E 互动，R 返航"
+      ></canvas>
+      <section id="dock">
+        <header>
+          <div>
+            <small>深海打捞探险</small>
+            <h1>暗海夺宝</h1>
+          </div>
+          <button id="help">玩法</button><button id="sound">有声</button>
+        </header>
+        <div id="deck"></div>
+      </section>
+      <section id="hud" hidden>
+        <div class="instruments">
+          <div class="line"><b id="place"></b><span id="hp"></span><button id="pause">暂停</button></div>
+          <div class="line air">
+            <b>氧气</b>
+            <div id="tube"><i></i></div>
+            <strong id="oxygen"></strong>
+          </div>
+        </div>
+        <button id="siteAction" hidden></button>
+        <div id="console">
+          <div class="line cargo"><span id="load"></span><span id="danger"></span></div>
+          <div id="hint" role="status"></div>
+          <div class="buttons">
+            <button id="shoot">鱼枪</button><button id="cut">抛箱</button
+            ><button id="return" class="gold">返航</button>
+          </div>
+        </div>
+      </section>
+      <dialog id="modal" aria-labelledby="title"></dialog>
+      <div id="warning" hidden role="alert"></div>
+    </main>
+    <script src="src/audio.js"></script>
+    <script src="src/sprites.js"></script>
+    <script src="src/relic-art.js"></script>
+    <script src="src/reef-art.js"></script>
+    <script src="src/drowned-art.js"></script>
+    <script src="src/landmark-art.js"></script>
+    <script src="src/tow-art.js"></script>
+    <script src="src/hunter-art.js"></script>
+    <script src="src/diver-art.js"></script>
+    <script src="src/lantern.js"></script>
+    <script src="src/lantern-view.js"></script>
+    <script src="src/lantern-ui.js"></script>
+  </body>
+</html>

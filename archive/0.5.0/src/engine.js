@@ -6,9 +6,14 @@
     MOUNT = 209,
     LAUNCH = 277,
     FLOOR = 594;
-  const DESCENT = 340,
-    ASCENT = 435,
-    HOOK = 8;
+  // 洋流按原标定速度换算坡度，改变放钩时间不会挪动航道。
+  const FLOW_SCALE = 340,
+    DESCENT = 210,
+    ASCENT = 325,
+    HOOK = 8,
+    PUSH = 42,
+    PUSH_DEPTH = 50,
+    PIN_RADIUS = 16;
   const levels = [
     {
       name: '浅滩残骸',
@@ -27,7 +32,7 @@
       flows: [{ top: 341, bottom: 511, vx: 146 }],
       bars: [],
       item: '声呐模块',
-      hint: '水流向右，从目标左侧放钩',
+      hint: '从左侧放钩，偏右可向左推',
       story: '接上声呐，黑暗里传来三声回响。沉船的舱门还开着。',
     },
     {
@@ -40,35 +45,40 @@
         { x: 334, y: 429, w: 86, h: 18 },
       ],
       item: '磁力线圈',
-      hint: '开启声呐，让钩子穿过横梁缺口',
+      hint: '开声呐，让虚线穿过右侧缺口',
       story: '线圈装上吊钩，磁力恢复了。浅滩铁栅下面那本日志，终于有办法拿了。',
     },
     {
       name: '旧海图',
       depth: 36,
       target: { x: 144, y: FLOOR, r: 32 },
-      flows: [],
-      bars: [{ x: 58, y: 511, w: 172, h: 18 }],
+      flows: [{ top: 320, bottom: 405, vx: 80 }],
+      bars: [
+        { x: 0, y: 402, w: 100, h: 14 },
+        { x: 188, y: 402, w: 232, h: 14 },
+        { x: 58, y: 511, w: 172, h: 18, grate: true },
+      ],
       item: '航行日志',
-      hint: '开启磁力钩，隔着铁栅吸起日志',
+      hint: '先开磁力，再从左侧穿过窄门',
       story: '日志最后一页夹着旧海图。一个红圈标出了信标的位置，旁边是我的笔迹。',
     },
     {
       name: '双向暗流',
       depth: 530,
-      target: { x: 272, y: FLOOR, r: 22 },
+      descent: 160,
+      target: { x: 180, y: FLOOR, r: 22 },
       flows: [
-        { top: 309, bottom: 421, vx: 204 },
-        { top: 452, bottom: 564, vx: -136 },
+        { top: 297, bottom: 357, vx: 204 },
+        { top: 410, bottom: 570, vx: -136 },
       ],
       bars: [
-        { x: 0, y: 427, w: 274, h: 14 },
-        { x: 360, y: 427, w: 60, h: 14 },
-        { x: 0, y: 512, w: 248, h: 14 },
-        { x: 331, y: 512, w: 89, h: 14 },
+        { x: 0, y: 365, w: 259, h: 12 },
+        { x: 313, y: 365, w: 107, h: 12 },
+        { x: 0, y: 521, w: 164, h: 14 },
+        { x: 229, y: 521, w: 191, h: 14 },
       ],
       item: '失踪的信标',
-      hint: '上层向右，下层向左。用声呐找准两道缝',
+      hint: '穿过上门后，向左推一次',
       story: '信标里传来我的求救声：“潜星 07，别回浅滩！”我立刻改了航线。黑匣子上，明天的失事记录消失了。',
     },
   ];
@@ -82,37 +92,61 @@
   }
   freezeTree(levels);
 
-  // 洋流以像素/秒计。每一层只积算实际穿越的水深，抵达侧壁后沿壁下行。
-  // 各段起止位置均由深度决定，和绘制帧率无关。
-  function drift(level, start, y) {
+  // 每层只积算实际穿越的水深。侧推曲线起止速度均为零，整条路径可按深度回放。
+  function drift(level, start, y, shift) {
     let x = start;
     for (const layer of level.flows) {
       if (y <= layer.top) break;
       const distance = Math.min(y, layer.bottom) - layer.top;
-      x = Math.max(18, Math.min(402, x + (distance * layer.vx) / DESCENT));
+      x = Math.max(18, Math.min(402, x + (distance * layer.vx) / FLOW_SCALE));
+    }
+    if (shift && y > shift.y) {
+      const f = Math.min(1, (y - shift.y) / PUSH_DEPTH);
+      x += PUSH * shift.dir * f * f * (3 - 2 * f);
+      x = Math.max(18, Math.min(402, x));
     }
     return x;
   }
 
+  // 共鸣珠只标记可选航道。前后两段相距一次侧推，主目标始终可用原航道获取。
+  function pinRoute(level, start, depths, dir = 0, after = 3) {
+    return depths.map((y, i) => ({
+      x: Math.round(drift(level, start + (i >= after ? dir * PUSH : 0), y)),
+      y,
+      lit: null,
+    }));
+  }
+
+  const routes = [
+    (l) => pinRoute(l, 246, [341, 424, 512]),
+    (l) => pinRoute(l, 164, [339, 395, 519], -1, 2),
+    (l) => pinRoute(l, 233, [338, 473, 521], 1, 1),
+    (l) => pinRoute(l, 166, [323, 441, 478], -1, 1),
+    (l) => pinRoute(l, 250, [318, 396, 496], -1, 2),
+  ];
+
   // 预览与发射共用首次接触判断。逐像素检查铁梁厚度，低帧率也不会穿过梁。
-  function cast(level, start, magnet, first) {
+  function cast(level, start, magnet, first, shift) {
     const { target, bars } = level;
     const reach = target.r + (first ? 18 : 0) + (magnet ? 14 : 0);
     for (const bar of bars) {
       for (let y = bar.y - HOOK; y <= bar.y + bar.h + HOOK; y++) {
-        const x = drift(level, start, y);
+        const x = drift(level, start, y, shift);
         if (x < bar.x - HOOK || x > bar.x + bar.w + HOOK) continue;
-        if (level === levels[3]) {
+        if (bar.grate) {
           if (!magnet) return { x, y, reason: '点亮磁力钩，再放钩' };
           if (Math.abs(x - target.x) <= reach) return { x, y, reason: null };
           return { x, y, reason: x > target.x ? '磁力钩再往左' : '磁力钩再往右' };
         }
+        if (level === levels[4] && bar.y > 500 && !shift) {
+          return { x, y, reason: '过上门后，记得向左推' };
+        }
         const side = bar.x === 0 ? '右' : '左';
-        const beam = level === levels[4] ? (bar.y < 500 ? '上层' : '下层') : '';
+        const beam = bars.length > 2 ? (bar.y < 500 ? '上层' : '下层') : '';
         return { x, y, reason: '碰到' + beam + '横梁，往' + side + '放钩' };
       }
     }
-    const x = drift(level, start, target.y);
+    const x = drift(level, start, target.y, shift);
     let reason = null;
     const side = x > target.x ? '左' : '右';
     if (level === levels[3]) reason = magnet ? '往' + side + '移，对准日志' : '点亮磁力钩，再放钩';
@@ -122,9 +156,9 @@
     return { x, y: target.y, reason };
   }
 
-  function create(index = 0) {
+  function create(index = 0, upgraded = index >= 1) {
     if (!Number.isInteger(index) || !levels[index]) throw new RangeError('关卡编号须为 0 至 4');
-    return simulate(index, levels[index]);
+    return simulate(index, levels[index], routes[index](levels[index]), !!upgraded);
   }
 
   // 每轮独立播种，同一局重开不受其他轮数或尝试次数影响。
@@ -165,27 +199,32 @@
     }
     gap(pick(416, 423));
     if (round >= 3) gap(pick(500, 520));
-    return simulate(
-      4,
-      freezeTree({
-        name: '深渊暗礁',
-        depth: 530 + 50 * round,
-        target: { x: Math.round(start + total), y: FLOOR, r: Math.max(15, 35 - 2 * grade) },
-        flows,
-        bars,
-        item: '深渊信标',
-        story: '',
-        hint: sign > 0 ? '先右后左，声呐探路' : '先左后右，声呐探路',
-      }),
-    );
+    const level = freezeTree({
+      name: '深渊暗礁',
+      depth: 530 + 50 * round,
+      target: { x: Math.round(start + total), y: FLOOR, r: Math.max(15, 35 - 2 * grade) },
+      flows,
+      bars,
+      item: '深渊信标',
+      story: '',
+      hint: sign > 0 ? '先右后左，声呐探路' : '先左后右，声呐探路',
+    });
+    // 深渊的前两颗珠子在主航道靠中央的一侧，第二颗之后推回主航道。
+    const dir = start >= CENTER ? 1 : -1;
+    return simulate(4, level, pinRoute(level, start - dir * PUSH, [326, 369, 476], dir, 2), true);
   }
 
-  function simulate(index, level) {
+  function simulate(index, level, pins, thruster) {
+    const descent = level.descent || DESCENT;
+    const direction = index === 1 || index === 3 ? -1 : 1;
+    const swing = index === 2 ? 1.12 : 1.32;
+    // 首次开摆错开各关节奏，空钩回到挂点后则从正中重新摆动。
+    const opening = [0, Math.asin(66 / 150), -0.3, 0.96, 0][index];
     const state = {
       index,
       t: 0,
       phase: 'aim',
-      x: CENTER,
+      x: CENTER + 150 * Math.sin(opening),
       y: LAUNCH,
       carrying: false,
       attempts: 0,
@@ -193,12 +232,16 @@
       scan: 0,
       cooldown: 0,
       miss: null,
+      thruster,
+      shift: null,
+      boost: null,
+      pins,
+      combo: 0,
       level,
     };
     let origin = CENTER,
       hit = null,
       elapsed = 0;
-    const direction = index === 1 || index === 3 ? -1 : 1;
 
     function sonar() {
       if (index < 2 || state.phase !== 'aim' || state.cooldown > 0) return false;
@@ -224,38 +267,87 @@
       state.attempts++;
       state.phase = 'down';
       state.miss = null;
+      state.shift = null;
+      state.boost = null;
+      state.combo = 0;
+      for (const pin of pins) pin.lit = null;
       elapsed = 0;
       return true;
     }
 
-    // 给绘制层一组真实折点，包括洋流分界和触碰侧壁的位置。
-    function predict() {
-      if (state.phase !== 'aim' && state.phase !== 'down') return [];
-      const end = state.phase === 'aim' ? nextHit() : hit;
-      const start = state.phase === 'aim' ? state.x : origin;
-      const depths = [state.y, end.y];
+    function nudge(dir) {
+      if (state.phase !== 'down' || !thruster || state.shift || (dir !== -1 && dir !== 1)) return false;
+      state.shift = { dir, y: state.y, time: state.t };
+      // 从原点重算首次碰撞。侧推前的路径不变，撞到横梁侧边也会截停。
+      hit = cast(level, origin, state.magnet, index === 0 && state.attempts === 1, state.shift);
+      return true;
+    }
+
+    function boost() {
+      if (state.phase !== 'up' || state.boost !== null) return false;
+      const perfect = state.y >= 345 - 1e-9 && state.y <= 465 + 1e-9;
+      state.boost = perfect ? 'perfect' : 'miss';
+      return perfect;
+    }
+
+    // 缆绳和声呐采用同一条轨迹。返回新的点数组，避免渲染层改写命中状态。
+    function trace(start, from, to, shift) {
+      const depths = [from, to];
       for (const { top, bottom, vx } of level.flows) {
         const x = drift(level, start, top);
-        const wall = top + ((vx > 0 ? 402 - x : 18 - x) * DESCENT) / vx;
+        const wall = top + ((vx > 0 ? 402 - x : 18 - x) * FLOW_SCALE) / vx;
         for (const y of [top, bottom, Math.min(wall, bottom)]) {
-          if (y > state.y && y < end.y) depths.push(y);
+          if (y > from && y < to) depths.push(y);
         }
       }
-      // 短段点便于绘制虚线或粒子，返回全新对象以免外部修改命中结果。
-      for (let y = state.y + 10; y < end.y; y += 10) depths.push(y);
+      if (shift) {
+        for (let i = 0; i <= PUSH_DEPTH; i += 5) {
+          const y = shift.y + i;
+          if (y > from && y < to) depths.push(y);
+        }
+      }
+      for (let y = from + 10; y < to; y += 10) depths.push(y);
       return Array.from(new Set(depths))
         .sort((a, b) => a - b)
-        .map((y) => ({ x: drift(level, start, y), y }));
+        .map((y) => ({ x: drift(level, start, y, shift), y }));
+    }
+
+    function predict() {
+      if (state.phase === 'aim') return trace(state.x, LAUNCH, nextHit().y, null);
+      if (state.phase === 'down') return trace(origin, state.y, hit.y, state.shift);
+      return [];
+    }
+
+    function cable() {
+      return state.y > LAUNCH ? trace(origin, LAUNCH, state.y, state.shift) : [];
     }
 
     function place(y) {
-      state.x = drift(level, origin, y);
+      state.x = drift(level, origin, y, state.shift);
       state.y = y;
     }
 
-    function advance(dt) {
+    // 一帧可以跨过多颗珠子，依照首次接触的纵坐标还原每颗的发光时刻。
+    function descend(to) {
+      for (const pin of pins) {
+        if (pin.lit !== null || to < pin.y - PIN_RADIUS || state.y > pin.y + PIN_RADIUS) continue;
+        const begin = Math.max(Math.floor(state.y) + 1, pin.y - PIN_RADIUS);
+        const end = Math.min(to + 1e-9, pin.y + PIN_RADIUS);
+        for (let y = begin; y <= end; y++) {
+          const dx = drift(level, origin, y, state.shift) - pin.x;
+          if (dx * dx + (y - pin.y) ** 2 <= PIN_RADIUS ** 2) {
+            pin.lit = state.t - Math.max(0, to - y) / descent;
+            state.combo++;
+            break;
+          }
+        }
+      }
+      place(to);
+    }
+
+    function advance(dt, rate = 1) {
       state.t += dt;
-      elapsed += dt;
+      elapsed += dt * rate;
       // 在 60 Hz 等非整除步长下，避免 5 秒后仍残留极小的冷却时间。
       state.scan = state.scan <= dt + 1e-9 ? 0 : state.scan - dt;
       state.cooldown = state.cooldown <= dt + 1e-9 ? 0 : state.cooldown - dt;
@@ -268,19 +360,19 @@
       while (dt > 0 && state.phase !== 'won') {
         if (state.phase === 'aim') {
           advance(dt);
-          state.x = CENTER + direction * 150 * Math.sin(elapsed * 1.32);
+          state.x = CENTER + 150 * Math.sin((state.attempts ? 0 : opening) + direction * elapsed * swing);
           break;
         }
         if (state.phase === 'down') {
-          const duration = (hit.y - LAUNCH) / DESCENT;
+          const duration = (hit.y - LAUNCH) / descent;
           const part = Math.min(dt, duration - elapsed);
           advance(part);
           dt -= part;
           if (elapsed < duration - 1e-9) {
-            place(LAUNCH + elapsed * DESCENT);
+            descend(LAUNCH + elapsed * descent);
             break;
           }
-          place(hit.y);
+          descend(hit.y);
           state.phase = 'up';
           state.carrying = !hit.reason;
           if (hit.reason) state.miss = { ...hit, ttl: 2.6 };
@@ -292,8 +384,10 @@
         const retrace = (hit.y - LAUNCH) / ASCENT;
         const reel = Math.hypot(origin - CENTER, LAUNCH - MOUNT) / ASCENT;
         const duration = retrace + reel + (state.carrying ? 0 : 0.16);
-        const part = Math.min(dt, duration - elapsed);
-        advance(part);
+        // 仅剩余绳程提速，计时、声呐和下一钩摆动保持真实时长。
+        const rate = state.boost === 'perfect' ? 2.2 : 1;
+        const part = Math.min(dt, (duration - elapsed) / rate);
+        advance(part, rate);
         dt -= part;
         if (elapsed >= duration - 1e-9) {
           state.x = CENTER;
@@ -314,7 +408,7 @@
       return true;
     }
 
-    return { state, step, drop, sonar, toggleMagnet, predict };
+    return { state, step, drop, sonar, toggleMagnet, predict, nudge, boost, cable };
   }
 
   root.SalvageEngine = { create, levels, challenge };

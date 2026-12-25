@@ -1,0 +1,102 @@
+/* 沉箱夹层。三列保留实心沙格、掏空的青铜底板和常驻数字。 */
+#modal[data-panel=locker] {
+  width: min(404px,96vw);
+  max-width: 96vw;
+}
+#modal[data-panel=locker] .window {
+  padding: 15px 18px 20px;
+  background: linear-gradient(#0b4154, #0b233c 58%, #091d32);
+}
+#modal[data-panel=locker] .kicker { font-size: 15px; margin: 0; }
+#modal[data-panel=locker] h2 { font-size: 26px; line-height: 1.2; margin: 4px auto 10px; }
+.digStats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 16px;
+  color: #c5d7e3;
+  margin: 0 auto 7px;
+  max-width: 306px;
+}
+.digStats span:first-child { color: var(--gold); }
+.digStats .protected { color: var(--mint); }
+.digGrid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 4px;
+  padding: 8px;
+  width: min(100%, 48vh, 320px);
+  margin: auto;
+  background: #051a29;
+  box-shadow: inset 0 0 0 2px #895339, inset 0 0 0 4px #e3ad58, inset 0 0 0 6px #482c2d;
+  clip-path: var(--edge);
+}
+.digTile {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 11 / 9;
+  display: grid;
+  place-items: center;
+  background: #07364a;
+  clip-path: var(--edge);
+  box-shadow: inset 0 0 0 2px #17596a;
+}
+.digTile canvas {
+  position: absolute;
+  display: block;
+  image-rendering: pixelated;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+.digTile.sand::after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  box-shadow: inset 0 3px #fff0a4, inset 3px 0 #f2bf6d, inset -3px 0 #ad6340, inset 0 -6px #86402d;
+  pointer-events: none;
+}
+.digTile:enabled:focus-visible { outline: none; filter: none; }
+.digTile:enabled:focus-visible::after { box-shadow: inset 0 0 0 4px #fffde0, inset 0 0 0 7px #157788; }
+.digTile.prize canvas { width: 85%; height: 94%; left: 2%; top: 3%; }
+.digTile.mine { background: #722f45; box-shadow: inset 0 0 0 2px #ee6a67; }
+.digTile.blocked { background: #146779; box-shadow: inset 0 0 0 2px #79f5d3; }
+.digTile .clue {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  color: #06162e;
+  font-size: 20px;
+  line-height: 24px;
+  width: 24px;
+  background: var(--mint);
+  pointer-events: none;
+}
+.digTile .n1 { background: #ffd368; }
+.digTile .n2 { background: #ff9583; }
+.digGrid:not([data-phase=dig]) .sand, .digGrid[data-phase=bust] .prize { opacity: .42; }
+.digHint { margin: 10px 0 4px; color: #ffdf88; font-size: 17px; line-height: 1.35; }
+.digRules { color: #c7e6ef; font-size: 15px; line-height: 1.45; }
+#modal[data-panel=locker] .full { margin-top: 11px; height: 48px; font-size: 19px; }
+@keyframes uncover {
+  0% { transform: scale(.78); filter: brightness(2); }
+  72% { transform: scale(1.04); }
+  100% { transform: scale(1); filter: none; }
+}
+@media (prefers-reduced-motion:no-preference) { .digTile.fresh canvas { animation: uncover .26s ease-out; } }
+@media (max-width:370px), (max-height:660px) {
+  #modal[data-panel=locker] .window { padding: 10px 10px 16px; }
+  #modal[data-panel=locker] .kicker { font-size: 14px; }
+  #modal[data-panel=locker] h2 { margin: 2px auto 6px; font-size: 22px; }
+  .digStats { font-size: 15px; margin-bottom: 5px; }
+  .digHint { font-size: 15px; margin-top: 6px; }
+  .digRules { font-size: 14px; }
+  .digTile .clue { font-size: 18px; width: 21px; line-height: 21px; }
+  #modal[data-panel=locker] .full { margin-top: 7px; height: 42px; font-size: 17px; }
+}
+@media (orientation:landscape) and (max-height:500px) {
+  #modal[data-panel=locker] { width: min(590px,96vw); }
+  #modal[data-panel=locker] #dialogBody { display: grid; grid-template-columns: 46% 1fr; column-gap: 10px; align-items: center; }
+  #modal[data-panel=locker] .digGrid { grid-column: 1; grid-row: 1 / 7; width: min(100%,93vh); }
+  #modal[data-panel=locker] .digStats { width: 100%; }
+}

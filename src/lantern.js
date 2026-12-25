@@ -1,0 +1,897 @@
+/* 暗海夺宝。经济、探照、深度、追逐和结算均可独立于浏览器验证。 */
+(function (root) {
+  'use strict';
+  const key = 'deepsea.lantern.v1';
+  const { hypot, abs, cos, sin, max, min, round, atan2 } = Math;
+  const dist = (a, b) => hypot(a.x - b.x, a.y - b.y);
+  const limit = (x, a, b) => min(b, max(a, x));
+  const rooms = {
+    shoal: '沉船浅湾',
+    vent: '熔火神庙',
+    ice: '幽光冰渊',
+    trench: '无尽海沟',
+  };
+  const roomIds = Object.keys(rooms);
+  // 随海域进度逐步加深：浅湾单屏起步，后续海域纵向卷动下潜至 120m / 180m / 260m。
+  const worlds = {
+    shoal: { height: 760, maxDepth: 60, bonus: 1, boxes: 4, beastY: 459 },
+    vent: { height: 1080, maxDepth: 120, bonus: 1.2, boxes: 5, beastY: 640 },
+    ice: { height: 1380, maxDepth: 180, bonus: 1.4, boxes: 6, beastY: 820 },
+    trench: { height: 1720, maxDepth: 260, bonus: 1.7, boxes: 7, beastY: 1020 },
+  };
+  const cargo = {
+    plain: ['黄铜匣', 36, 'shell'],
+    signal: ['潮汐罗盘', 58, 'compass'],
+    royal: ['沉王金玺', 92, 'jade'],
+    hidden: ['日蚀金面', 156, 'eye'],
+    abyss: ['深渊圣灯', 228, 'lamp'],
+  };
+  // 打捞并首次带回对应宝物后，永久激活图鉴共鸣属性。
+  const relicBuffs = {
+    plain: { stat: 'oxygen', amount: 2, text: '氧气 +2s' },
+    signal: { stat: 'light', amount: 24, text: '照距 +24' },
+    royal: { stat: 'atk', amount: 1, text: '攻击 +1' },
+    hidden: { stat: 'health', amount: 1, text: '生命 +1' },
+    abyss: { stat: 'speed', amount: 16, text: '游速 +16' },
+  };
+  const grades = ['普通', '精良', '稀有', '金色', '红色'];
+  const prices = {
+    gun: [32, 85, 165, 290],
+    fin: [30, 78, 150, 260],
+    tank: [32, 82, 155, 270],
+    lamp: [28, 72, 138, 240],
+    guard: [48, 120, 220],
+    net: [45, 115, 210],
+    ship: [196],
+  };
+  const names = {
+    gun: '鱼枪',
+    fin: '脚蹼',
+    tank: '氧气瓶',
+    lamp: '探照灯',
+    guard: '潜水护甲',
+    net: '磁吸牵引',
+    ship: '潜星号',
+  };
+  const loans = {
+    gun: ['穿甲矛头', '攻击', [1, 2, 3, 4, 5]],
+    fin: ['涡流鳍', '游速', [9, 15, 22, 32, 46]],
+    tank: ['储氧阀', '氧气', [2, 4, 6, 10, 15]],
+    lamp: ['聚光镜', '照距', [16, 30, 50, 78, 110]],
+    guard: ['贝甲片', '生命', [1, 2, 3, 4, 5]],
+    net: ['磁吸钩', '拾取范围', [4, 8, 13, 21, 31]],
+  };
+  const ids = Object.keys(loans);
+  const natural = (n, cap = 1e8) => (Number.isSafeInteger(n) && n >= 0 ? min(n, cap) : 0);
+  function rng(seed) {
+    let x = seed >>> 0;
+    return () => {
+      x = (Math.imul(1664525, x) + 1013904223) >>> 0;
+      return x / 4294967296;
+    };
+  }
+  function newLog() {
+    return {
+      coins: 0,
+      clears: 0,
+      trips: 0,
+      drafts: 0,
+      levels: { gun: 0, fin: 0, tank: 0, lamp: 0, guard: 0, net: 0, ship: 0 },
+      boat: false,
+      area: 'shoal',
+      unlocked: 0,
+      collection: [],
+      bundle: null,
+      sound: true,
+      revision: 0,
+    };
+  }
+  function rarity(r) {
+    return r < 0.001 ? 4 : r < 0.01 ? 3 : r < 0.06 ? 2 : r < 0.28 ? 1 : 0;
+  }
+  // 只有第一次开箱给 3 件新手补给，后续每次带宝返航后只提供 1 件补给箱。
+  function drawCount(log) {
+    return log.drafts === 0 ? 3 : 1;
+  }
+  function draw(log, random = Math.random) {
+    if (log.bundle) return false;
+    const count = drawCount(log);
+    const pool = ids.slice();
+    const cards = Array.from({ length: count }, () => {
+      const id = pool.splice(Math.floor(random() * pool.length), 1)[0];
+      return { id, rank: rarity(random()) };
+    });
+    log.bundle = { cards, seed: 1 + Math.floor(random() * 2147483646) };
+    log.drafts++;
+    return true;
+  }
+  function quote(log, id) {
+    if (!Object.hasOwn(prices, id)) return 0;
+    return prices[id][log.levels[id]] || 0;
+  }
+  function buy(log, id) {
+    const price = quote(log, id);
+    if (!log.bundle || log.active || !price || log.coins < price || (id === 'ship' && log.clears < 2))
+      return false;
+    log.levels[id]++;
+    log.coins -= price;
+    if (id === 'ship') log.boat = true;
+    return true;
+  }
+  function bonus(log, id) {
+    const card = log.bundle?.cards.find((c) => c.id === id);
+    return card ? loans[id][2][card.rank] : 0;
+  }
+  // 3 件新手补给按对子激活组合；单件常态补给按部位激活对应战术特技。
+  const combos = {
+    flare: '首发强击 · 第一枪多破 2 甲',
+    tide: '轻载游潜 · 首箱不减速',
+    decoy: '战术假饵 · 可先放一次假饵',
+    scout: '深海声纳 · 开局标出海底机关',
+    surge: '高效吸氧 · 蓝珠与热泉补氧 +50%',
+    brace: '静默护甲 · 巨兽警觉增速 −25%',
+  };
+  const soloSkill = {
+    gun: 'flare',
+    fin: 'tide',
+    tank: 'surge',
+    lamp: 'scout',
+    guard: 'brace',
+    net: 'decoy',
+  };
+  function combo(log) {
+    if (!log.bundle) return null;
+    if (log.bundle.cards.length === 1) return soloSkill[log.bundle.cards[0].id] || 'scout';
+    const has = (id) => log.bundle.cards.some((c) => c.id === id);
+    if (has('gun') && has('lamp')) return 'flare';
+    if (has('fin') && has('tank')) return 'tide';
+    if (has('guard') && has('net')) return 'decoy';
+    return 'scout';
+  }
+  // 连拖越多风险越高，结算收益同步暴涨。
+  function haulMultiplier(count) {
+    if (count >= 4) return 1.6;
+    if (count === 3) return 1.35;
+    if (count === 2) return 1.15;
+    return 1;
+  }
+  function collectionBonus(log) {
+    const out = { atk: 0, speed: 0, oxygen: 0, light: 0, health: 0 };
+    for (const k of log.collection || []) {
+      const b = relicBuffs[k];
+      if (b) out[b.stat] += b.amount;
+    }
+    return out;
+  }
+  function stats(log) {
+    const l = log.levels,
+      boat = log.boat,
+      col = collectionBonus(log);
+    return {
+      atk: [1, 2, 3, 4, 5][l.gun] + bonus(log, 'gun') + col.atk,
+      speed: [94, 118, 144, 170, 196][l.fin] + bonus(log, 'fin') + (boat ? 14 : 0) + col.speed,
+      oxygen: [14, 20, 27, 35, 44][l.tank] + bonus(log, 'tank') + (boat ? 5 : 0) + col.oxygen,
+      light: [164, 212, 260, 310, 360][l.lamp] + bonus(log, 'lamp') + col.light,
+      health: (boat ? 5 : 3) + [0, 1, 2, 3][l.guard] + bonus(log, 'guard') + col.health,
+      reach: (boat ? 34 : 28) + [0, 6, 13, 22][l.net] + bonus(log, 'net'),
+      drag: max(0.065, (boat ? 0.085 : 0.175) - [0, 0.02, 0.04, 0.06][l.net]),
+    };
+  }
+  function normalize(v) {
+    const log = newLog();
+    if (!v || typeof v !== 'object') return log;
+    for (const id of Object.keys(prices)) log.levels[id] = natural(v.levels?.[id], prices[id].length);
+    for (const k of ['coins', 'clears', 'trips', 'revision']) log[k] = natural(v[k], Number.MAX_SAFE_INTEGER);
+    log.unlocked = natural(v.unlocked, roomIds.length - 1);
+    log.area = roomIds.slice(0, log.unlocked + 1).includes(v.area) ? v.area : 'shoal';
+    log.collection = Object.keys(cargo).filter(
+      (k) => Array.isArray(v.collection) && v.collection.includes(k),
+    );
+    log.boat = v.boat === true && !!log.levels.ship;
+    log.sound = v.sound !== false;
+    const b = v.bundle;
+    const validBundle =
+      natural(b?.seed, 2147483647) &&
+      Array.isArray(b.cards) &&
+      (b.cards.length === 1 || b.cards.length === 3) &&
+      b.cards.every((c) => ids.includes(c?.id)) &&
+      new Set(b.cards.map((c) => c.id)).size === b.cards.length;
+    if (Number.isSafeInteger(v.drafts) && v.drafts >= 0) {
+      log.drafts = min(v.drafts, 1e8);
+    } else {
+      // 旧版存档兼容：已有开箱或返航记录的旧档不再重置新手 3 连抽。
+      log.drafts = log.clears > 0 || log.trips > 0 || validBundle ? max(1, log.clears) : 0;
+    }
+    if (validBundle) {
+      log.bundle = {
+        seed: natural(b.seed, 2147483647),
+        cards: b.cards.map((c) => ({ id: c.id, rank: natural(c.rank, 4) })),
+      };
+      if (
+        v.active?.seed === log.bundle.seed &&
+        v.active.trip === log.trips &&
+        ['dive', 'caught'].includes(v.active.phase) &&
+        v.active.o2 > 0 &&
+        Number.isFinite(v.active.o2) &&
+        Array.isArray(v.active.hunt?.train) &&
+        Array.isArray(v.active.hunt.boxes) &&
+        v.active.hunt.beast
+      )
+        log.active = v.active;
+    }
+    return log;
+  }
+  // 保留第一箱的照明与安全返航距离。深处改变箱群走向，深海海域再往下延伸。
+  const paths = [
+    [
+      [147, 301],
+      [316, 341],
+      [88, 504],
+      [310, 551],
+    ],
+    [
+      [135, 294],
+      [95, 433],
+      [268, 355],
+      [300, 547],
+    ],
+    [
+      [163, 310],
+      [323, 302],
+      [80, 448],
+      [200, 568],
+    ],
+    [
+      [140, 298],
+      [281, 401],
+      [97, 553],
+      [344, 545],
+    ],
+  ];
+  const deepSlots = [
+    [118, 760],
+    [306, 865],
+    [130, 1080],
+    [302, 1215],
+    [142, 1410],
+    [298, 1525],
+  ];
+  const siteNames = { wreck: '密舱', vent: '热泉', ice: '冰柱' };
+  const siteKinds = { shoal: 'wreck', vent: 'vent', ice: 'ice', trench: 'ice' };
+  function depthAt(area, y) {
+    const w = worlds[area] || worlds.shoal;
+    const span = max(1, w.height - 156 - 165);
+    return round(limit((y - 165) / span, 0, 1) * w.maxDepth);
+  }
+  function placeSite(area, boxes, beast, pearls, rand, known, worldH) {
+    const slots = [];
+    const yMin = worldH > 760 ? 440 : 360;
+    const yMax = worldH - 200;
+    const yStep = worldH > 1080 ? 80 : 50;
+    for (let x = 80; x <= 340; x += 52)
+      for (let y = yMin; y <= yMax; y += yStep) {
+        const p = { x, y };
+        if (
+          dist(p, beast) >= 95 &&
+          boxes.every((b) => dist(p, b) >= 85) &&
+          pearls.every((a) => dist(p, a) >= 34)
+        )
+          slots.push(p);
+      }
+    if (!slots.length) {
+      let best = 0;
+      for (let x = 80; x <= 340; x += 20)
+        for (let y = yMin; y <= yMax; y += 30) {
+          const p = { x, y },
+            gap = min(...boxes.map((b) => dist(p, b)), dist(p, beast));
+          if (gap > best) {
+            slots[0] = p;
+            best = gap;
+          }
+        }
+    }
+    return {
+      ...slots[Math.floor(slots.length * rand())],
+      kind: siteKinds[area],
+      seen: known,
+      opened: false,
+      openedAt: null,
+      near: false,
+    };
+  }
+  function spacePearls(pearls, obstacles, worldH) {
+    for (const pearl of pearls) {
+      const clear = (p) =>
+        obstacles.every((o) => dist(o, p) >= 34) &&
+        pearls.every((other) => other === pearl || dist(other, p) >= 27);
+      if (clear(pearl)) continue;
+      search: for (let r = 12; r <= 144; r += 12) {
+        for (let i = 0; i < 12; i++) {
+          const a = (i * Math.PI) / 6,
+            p = { x: round(pearl.x + r * cos(a)), y: round(pearl.y + r * sin(a)) };
+          if (p.x < 60 || p.x > 360 || p.y < 255 || p.y > worldH - 170 || !clear(p)) continue;
+          Object.assign(pearl, p);
+          break search;
+        }
+      }
+    }
+  }
+  function create(log) {
+    if (!log.bundle) return null;
+    const seed = log.bundle.seed,
+      random = rng(seed),
+      mods = { biome: log.area };
+    const tier = roomIds.indexOf(log.area),
+      world = worlds[log.area] || worlds.shoal,
+      power = stats(log),
+      flip = random() > 0.5;
+    // 旧版 0.6 在途快照没有 layout，沿用旧浅屏布局直到本潜结束。
+    const layout = log.active && log.active.layout !== 2 ? 1 : 2;
+    const worldH = layout === 1 ? 760 : world.height;
+    const mapRand = rng(Math.imul(seed - 1, 0x9e3779b1) ^ Math.imul(tier, 0x85ebca6b));
+    const path = layout === 1 ? paths[0] : paths[Math.floor(mapRand() * paths.length)];
+    const skill = layout === 2 ? combo(log) : null;
+    const boxes = [];
+    function chest(center, y, kind) {
+      const id = boxes.length,
+        x = round(center + random() * 32 - 16),
+        cy = round(y + random() * 26 - 13);
+      // 越深处的宝箱价值越高，浅层第一箱保持基础价，深层最高再加 35% 深度溢价。
+      const depthRatio = limit((cy - 330) / max(1, worldH - 490), 0, 1);
+      const val = round(cargo[kind][1] * world.bonus * (1 + depthRatio * 0.35));
+      boxes.push({
+        id,
+        x: flip ? 420 - x : x,
+        y: cy,
+        kind,
+        gone: false,
+        value: val,
+      });
+    }
+    chest(...path[0], 'plain');
+    chest(...path[1], 'signal');
+    chest(...path[2], random() < 0.2 ? 'hidden' : 'royal');
+    chest(...path[3], random() < 0.15 ? 'hidden' : 'royal');
+    if (layout === 2 && world.boxes > 4) {
+      const extra = world.boxes - 4;
+      for (let i = 0; i < extra; i++) {
+        const slot = deepSlots[i];
+        const kind =
+          tier >= 3 && i >= extra - 1
+            ? 'abyss'
+            : tier >= 2 && i === extra - 1
+              ? mapRand() < 0.55
+                ? 'abyss'
+                : 'hidden'
+              : mapRand() < 0.45
+                ? 'hidden'
+                : 'royal';
+        chest(slot[0], slot[1], kind);
+      }
+    }
+    const basePearls = [
+      [225, 274],
+      [257, 323],
+      [173, 382],
+      [123, 407],
+      [285, 429],
+      [330, 478],
+      [176, 544],
+      [235, 572],
+    ];
+    if (worldH > 760) {
+      for (let y = 660; y <= worldH - 180; y += 115) {
+        const px = 95 + ((y * 73) % 230);
+        basePearls.push([px, y]);
+      }
+    }
+    const pearls = basePearls.map(([x, y]) => ({
+      x: flip ? 420 - x : x,
+      y: y + round(14 * random()),
+      gone: false,
+    }));
+    const maxArmor = 4 + tier;
+    const top = Math.max(...log.bundle.cards.map((c) => c.rank));
+    const prized = top >= 3 ? boxes.reduce((a, b) => (a.value >= b.value ? a : b)).id : -1;
+    const beast = {
+      x: 191 + random() * 38,
+      y: layout === 1 ? 459 : world.beastY,
+      mode: 'sleep',
+      frozen: false,
+      angle: flip ? 0 : Math.PI,
+      biteAt: null,
+      hitAt: null,
+      lunge: 0,
+      lungeCd: 0,
+      armor: maxArmor,
+      maxArmor,
+    };
+    const site =
+      layout === 2 ? placeSite(log.area, boxes, beast, pearls, mapRand, skill === 'scout', worldH) : null;
+    if (site) spacePearls(pearls, [...boxes, site], worldH);
+    const stashKind = tier >= 3 ? 'abyss' : mapRand() < 0.28 ? 'hidden' : 'royal';
+    const hunt = {
+      prized,
+      echo: top === 4,
+      exit: { x: 210, y: 165 },
+      boxes,
+      train: [],
+      bait: null,
+      beast,
+      alert: 0,
+      landed: false,
+      delay: 0,
+    };
+    const s = {
+      t: 0,
+      trip: log.trips,
+      layout,
+      worldH,
+      maxDepth: world.maxDepth,
+      site,
+      skill,
+      seed,
+      mods,
+      gear: { ...log.levels },
+      boat: log.boat,
+      power,
+      hunt,
+      pearls,
+      x: 210,
+      y: 219,
+      hp: power.health,
+      o2: power.oxygen,
+      ammo: 4,
+      angle: atan2(boxes[0].y - 219, boxes[0].x - 210),
+      phase: 'dive',
+      moving: false,
+      seen: [],
+      swam: 0,
+      shots: 0,
+      cuts: 0,
+      grabbed: 0,
+      shotAt: null,
+      shake: 0,
+      fx: '',
+      notice: '',
+      until: 0,
+    };
+    function light(p) {
+      const dx = p.x - s.x,
+        dy = p.y - s.y,
+        d = hypot(dx, dy);
+      return d < 56 || (d <= power.light && dx * cos(s.angle) + dy * sin(s.angle) >= d * 0.72);
+    }
+    function look() {
+      if (site) {
+        site.near = !site.opened && dist(s, site) <= 64;
+        if (site.near || light(site)) site.seen = true;
+      }
+      for (const n of boxes) if (!n.gone && !s.seen.includes(n.id) && light(n)) s.seen.push(n.id);
+    }
+    function note(msg) {
+      s.notice = msg;
+      s.until = s.t + 1.85;
+    }
+    function speed() {
+      const weight = max(0, hunt.train.length - (skill === 'tide' ? 1 : 0));
+      return power.speed / (1 + weight * power.drag);
+    }
+    function homeTime() {
+      return max(0, dist(s, hunt.exit) - 39) / speed();
+    }
+    function value() {
+      const raw = hunt.train.reduce((sum, n) => sum + n.value, 0);
+      return round(raw * haulMultiplier(hunt.train.length));
+    }
+    function target() {
+      return hunt.train.at(-1) || s;
+    }
+    function available() {
+      return s.phase === 'dive' || s.phase === 'caught';
+    }
+    function retreat(mode, seconds) {
+      s.phase = 'dive';
+      beast.mode = mode;
+      beast.frozen = false;
+      beast.lunge = 0;
+      hunt.delay = seconds;
+      hunt.alert = 0;
+      beast.armor = maxArmor;
+      if (mode !== 'bait') hunt.bait = null;
+      s.moving = false;
+    }
+    function fire() {
+      if (!available() || !s.ammo || ['bait', 'stun'].includes(beast.mode)) return false;
+      s.shots++;
+      s.ammo--;
+      s.shotAt = s.t;
+      beast.hitAt = s.t;
+      s.angle = atan2(beast.y - s.y, beast.x - s.x);
+      look();
+      const interrupt = beast.lunge > 0;
+      const hit = power.atk + (skill === 'flare' && s.shots === 1 ? 2 : 0) + (interrupt ? 1 : 0);
+      if (interrupt) {
+        beast.lunge = 0;
+        beast.lungeCd = 3.2;
+      }
+      beast.armor = max(0, beast.armor - hit);
+      s.shake = interrupt || !beast.armor ? 1 : 0.55;
+      s.fx = interrupt ? 'crit' : 'hit';
+      if (!beast.armor) {
+        retreat('stun', 3.4);
+        note(interrupt ? '打断扑咬并击退！快趁机冲刺' : '击退成功！趁机返航或再拿一箱');
+      } else {
+        beast.mode = 'chase';
+        hunt.alert = 100;
+        note(
+          (interrupt ? '打断扑咬！暴击 −' : '命中 −') +
+            hit +
+            ' · 还需 ' +
+            Math.ceil(beast.armor / power.atk) +
+            ' 发',
+        );
+      }
+      return true;
+    }
+    function cut() {
+      if (!available() || !hunt.train.length || beast.mode === 'bait') return false;
+      const decoy = skill === 'decoy' && s.cuts === 0;
+      const last = decoy ? hunt.train.at(-1) : hunt.train.pop();
+      hunt.bait = { ...last };
+      if (decoy) {
+        hunt.bait.fake = true;
+        headTo(hunt.bait, beast, 50);
+      }
+      s.cuts++;
+      retreat('bait', 4.2);
+      note(decoy ? '假饵生效 · 一箱都没丢！' : '抛掉' + cargo[last.kind][0] + '，巨兽转头了');
+      return true;
+    }
+    function force() {
+      if (s.phase !== 'caught' || s.hp <= 1) return false;
+      s.hp--;
+      s.shake = 0.85;
+      retreat('stun', 1.9);
+      note('保住拖箱 · 生命 −1');
+      return true;
+    }
+    function headTo(a, b, amount) {
+      const ratio = min(1, amount / (dist(a, b) || 1));
+      a.x += (b.x - a.x) * ratio;
+      a.y += (b.y - a.y) * ratio;
+    }
+    function follow() {
+      let prev = s;
+      for (const n of hunt.train) {
+        const len = dist(n, prev);
+        if (len > 39) headTo(n, prev, len - 39);
+        if (len < 31) {
+          const a = (len > 0.1 ? atan2(n.y - prev.y, n.x - prev.x) : s.angle + Math.PI) + 0.09;
+          n.x = prev.x + 31 * cos(a);
+          n.y = prev.y + 31 * sin(a);
+        }
+        n.x = limit(n.x, 35, 385);
+        n.y = limit(n.y, 120, worldH - 141);
+        prev = n;
+      }
+    }
+    function attach(box) {
+      box.gone = true;
+      const back = hunt.train.at(-1) || s;
+      hunt.train.push({ ...box, x: back.x - 38 * cos(s.angle), y: back.y - 38 * sin(s.angle) });
+      s.grabbed++;
+      const alertGain = (box.kind === 'plain' ? 14 : 40) + 22 * (hunt.train.length - 1);
+      if (!hunt.delay) hunt.alert = min(100, hunt.alert + alertGain * (skill === 'brace' ? 0.75 : 1));
+      const mul = haulMultiplier(hunt.train.length);
+      note(
+        cargo[box.kind][0] +
+          '挂缆！' +
+          (mul > 1 ? '连拖 ×' + mul.toFixed(2) + ' · 总值 ' + value() : '带回值 ' + box.value + ' 金币'),
+      );
+    }
+    function stash() {
+      const n = {
+        id: boxes.length,
+        x: site.x,
+        y: site.y,
+        kind: stashKind,
+        gone: true,
+        value: round(cargo[stashKind][1] * world.bonus),
+      };
+      boxes.push(n);
+      return n;
+    }
+    function canUseSite() {
+      return (
+        !!site?.near && !site.opened && (s.phase === 'dive' || (site.kind === 'ice' && s.phase === 'caught'))
+      );
+    }
+    function useSite() {
+      if (!canUseSite()) return false;
+      site.opened = true;
+      site.openedAt = s.t;
+      site.near = false;
+      s.shake = 0.7;
+      if (site.kind === 'wreck') {
+        const treasure = stash();
+        attach(treasure);
+        follow();
+        if (!hunt.delay) {
+          hunt.alert = 100;
+          beast.mode = 'chase';
+        }
+        note('密舱藏有' + cargo[treasure.kind][0] + '！巨兽惊醒了！');
+      } else if (site.kind === 'vent') {
+        const cap = skill === 'surge' ? 9 : 6;
+        const refill = min(cap, power.oxygen - s.o2);
+        s.o2 += refill;
+        s.ammo = 4;
+        note('热泉补氧 +' + refill.toFixed(1) + 's · 弹药已满');
+      } else {
+        retreat('stun', 4.2);
+        beast.frozen = true;
+        s.seen = boxes.map((n) => n.id);
+        note('冻结巨兽 4.2s · 所有宝箱已显现');
+      }
+      return true;
+    }
+    function grab() {
+      for (const box of boxes) {
+        if (!box.gone && dist(s, box) <= power.reach) attach(box);
+      }
+      for (const p of pearls) {
+        if (p.gone || dist(p, s) > 22) continue;
+        p.gone = true;
+        const gain = skill === 'surge' ? 1.15 : 0.75;
+        s.o2 = min(power.oxygen, s.o2 + gain);
+        if (pearls.filter((n) => n.gone).length % 3 === 0) s.ammo = min(4, s.ammo + 1);
+      }
+    }
+    function chase(dt) {
+      if (beast.lungeCd > 0) beast.lungeCd = max(0, beast.lungeCd - dt);
+      if (hunt.delay > 0) {
+        hunt.delay = max(0, hunt.delay - dt);
+        if (beast.mode === 'bait' && hunt.bait) {
+          beast.angle = atan2(hunt.bait.y - beast.y, hunt.bait.x - beast.x);
+          if (dist(beast, hunt.bait) > 34) headTo(beast, hunt.bait, 115 * dt);
+        }
+        if (hunt.delay) return;
+        hunt.bait = null;
+        beast.frozen = false;
+        beast.mode = 'watch';
+      }
+      const n = hunt.train.length;
+      if (!n) {
+        beast.mode = 'sleep';
+        beast.lunge = 0;
+        hunt.alert = 0;
+        return;
+      }
+      const tail = target(),
+        d = dist(beast, tail);
+      beast.angle = atan2(tail.y - beast.y, tail.x - beast.x);
+      const alertRate =
+        (8 + 13 * n + (s.boat ? 12 : 0) + tier * 5 + (d < 138 ? 68 : 0)) * (skill === 'brace' ? 0.75 : 1);
+      hunt.alert = min(100, hunt.alert + dt * alertRate);
+      if (hunt.alert < 100) {
+        beast.mode = 'watch';
+        return;
+      }
+      beast.mode = 'chase';
+      const baseSpeed = 54 + 15 * n + tier * 10;
+      if (beast.lunge > 0) {
+        beast.lunge += dt / 0.65;
+        headTo(beast, tail, baseSpeed * 0.45 * dt);
+        if (beast.lunge >= 1) {
+          // 蓄力满，高速扑咬突进！
+          headTo(beast, tail, 58 + tier * 6);
+          beast.lunge = 0;
+          beast.lungeCd = 3.2;
+          s.shake = 0.75;
+          s.fx = 'lunge';
+          note('巨兽猛扑！快拉距离或开枪！');
+        }
+      } else {
+        headTo(beast, tail, baseSpeed * dt);
+        if (d < 175 && d > 62 && beast.lungeCd <= 0) {
+          beast.lunge = 0.05;
+          s.fx = 'alarm';
+          note('巨兽蓄力扑咬！开枪可打断暴击！');
+        }
+      }
+      if (dist(beast, tail) < 53 && dist(s, hunt.exit) > 60) {
+        beast.biteAt = s.t;
+        beast.lunge = 0;
+        s.shake = 1;
+        if (hunt.echo) {
+          hunt.echo = false;
+          retreat('stun', 3.4);
+          note('红装幻影替你挡了一口！');
+        } else {
+          s.phase = 'caught';
+          s.moving = false;
+        }
+      }
+    }
+    function move(dx, dy, seconds) {
+      if (
+        s.phase !== 'dive' ||
+        !Number.isFinite(seconds) ||
+        seconds <= 0 ||
+        !Number.isFinite(dx) ||
+        !Number.isFinite(dy)
+      )
+        return false;
+      const len = hypot(dx, dy);
+      if (!len) return false;
+      let left = min(1, seconds),
+        moved = false;
+      while (left > 1e-7 && s.phase === 'dive') {
+        const dt = min(1 / 60, left, s.o2),
+          v = speed();
+        const x = limit(s.x + (dx / len) * v * dt, 49, 371),
+          y = limit(s.y + (dy / len) * v * dt, 149, worldH - 156);
+        const d = hypot(x - s.x, y - s.y);
+        if (d < 1e-7) break;
+        const elapsed = d / v;
+        left -= dt;
+        s.angle = atan2(y - s.y, x - s.x);
+        s.x = x;
+        s.y = y;
+        s.moving = true;
+        moved = true;
+        s.swam += elapsed;
+        s.o2 = max(0, s.o2 - elapsed);
+        look();
+        grab();
+        follow();
+        if (dist(s, hunt.exit) <= 39 + 1e-6 && (s.swam > 0.12 || hunt.train.length)) {
+          s.phase = 'home';
+          hunt.landed = true;
+        } else if (s.o2 < 1e-6) {
+          s.phase = 'lost';
+          s.o2 = 0;
+        } else chase(elapsed);
+      }
+      if (!moved || s.phase !== 'dive') s.moving = false;
+      return moved;
+    }
+    function restore(v) {
+      if (!v || v.seed !== seed || !['dive', 'caught'].includes(v.phase)) return;
+      const put = (a, b) => {
+        if (Number.isFinite(b?.x) && Number.isFinite(b?.y)) {
+          a.x = limit(b.x, 35, 385);
+          a.y = limit(b.y, 120, worldH - 128);
+        }
+      };
+      const h = v.hunt;
+      if (
+        !Array.isArray(h?.train) ||
+        !h.beast ||
+        !Array.isArray(h.boxes) ||
+        !(v.o2 > 0) ||
+        !Number.isFinite(v.o2)
+      )
+        return;
+      put(s, v);
+      put(beast, h.beast);
+      hunt.echo = hunt.echo && h.echo !== false;
+      for (const k of ['angle', 'swam', 't']) if (Number.isFinite(v[k])) s[k] = v[k];
+      for (const k of ['shots', 'cuts', 'grabbed']) s[k] = natural(v[k]);
+      s.hp = max(1, natural(v.hp, power.health));
+      s.ammo = natural(v.ammo, 4);
+      s.o2 = min(v.o2, power.oxygen);
+      for (const n of boxes) n.gone = h.boxes[n.id]?.gone === true;
+      if (site) {
+        site.seen ||= v.site?.seen === true;
+        if (v.site?.opened === true) {
+          site.opened = site.seen = true;
+          site.openedAt = Number.isFinite(v.site.openedAt) ? min(s.t, v.site.openedAt) : null;
+          if (site.kind === 'wreck') stash();
+        }
+      }
+      for (const [i, p] of pearls.entries()) p.gone = v.pearls?.[i]?.gone === true;
+      for (const old of h.train) {
+        if (!Number.isInteger(old?.id) || !boxes[old.id]?.gone || hunt.train.some((n) => n.id === old.id))
+          continue;
+        const n = { ...boxes[old.id] };
+        put(n, old);
+        hunt.train.push(n);
+      }
+      if (['sleep', 'watch', 'chase', 'bait', 'stun'].includes(h.beast.mode)) beast.mode = h.beast.mode;
+      if (Number.isFinite(h.beast.angle)) beast.angle = h.beast.angle;
+      if (Number.isFinite(h.beast.lunge)) beast.lunge = limit(h.beast.lunge, 0, 0.99);
+      if (Number.isFinite(h.beast.lungeCd)) beast.lungeCd = limit(h.beast.lungeCd, 0, 5);
+      beast.armor = max(1, natural(h.beast.armor, maxArmor));
+      hunt.alert = Number.isFinite(h.alert) ? limit(h.alert, 0, 100) : 0;
+      hunt.delay = Number.isFinite(h.delay) ? limit(h.delay, 0, 4.2) : 0;
+      if (site?.kind === 'ice' && site.opened && beast.mode === 'stun' && hunt.delay > 0)
+        beast.frozen = h.beast.frozen === true;
+      if (beast.mode === 'bait' && boxes[h.bait?.id]) {
+        hunt.bait = { ...boxes[h.bait.id] };
+        if (skill === 'decoy' && s.cuts === 1 && h.bait.fake === true) hunt.bait.fake = true;
+        put(hunt.bait, h.bait);
+      }
+      s.seen = boxes.filter((b) => Array.isArray(v.seen) && v.seen.includes(b.id)).map((b) => b.id);
+      if (v.phase === 'caught' && hunt.train.length) s.phase = 'caught';
+    }
+    restore(log.active);
+    if (prized >= 0 && !s.seen.includes(prized)) s.seen.push(prized);
+    look();
+    return { s, look, light, move, fire, cut, force, speed, homeTime, value, canUseSite, useSite };
+  }
+  function settle(log, s) {
+    if (
+      !log.bundle ||
+      s.trip !== log.trips ||
+      log.bundle.seed !== s.seed ||
+      !['home', 'lost'].includes(s.phase)
+    )
+      return null;
+    const safe = s.phase === 'home',
+      train = s.hunt.train;
+    const items = safe ? train.map((n) => n.kind) : [];
+    const mul = haulMultiplier(items.length);
+    const rawIncome = safe ? train.reduce((sum, n) => sum + n.value, 0) : 0;
+    const income = round(rawIncome * mul);
+    const old = log.unlocked;
+    const newRelics = [];
+    if (items.length) log.clears++;
+    for (const k of items) {
+      if (!log.collection.includes(k)) {
+        log.collection.push(k);
+        newRelics.push(k);
+      }
+    }
+    if (items.includes('signal') && log.area === 'shoal') log.unlocked = max(log.unlocked, 1);
+    if (log.area === 'vent' && items.some((k) => k === 'royal' || k === 'hidden' || k === 'abyss'))
+      log.unlocked = max(log.unlocked, 2);
+    if (log.area === 'ice' && items.some((k) => k === 'hidden' || k === 'abyss'))
+      log.unlocked = max(log.unlocked, 3);
+    log.coins += income;
+    log.trips++;
+    if (items.length) log.bundle = null;
+    delete log.active;
+    return {
+      safe,
+      items,
+      income,
+      multiplier: mul,
+      newRelics,
+      opened: log.unlocked > old ? roomIds[log.unlocked] : '',
+      cuts: s.cuts,
+      shots: s.shots,
+      swam: s.swam,
+    };
+  }
+  root.Lantern = {
+    key,
+    rooms,
+    worlds,
+    depthAt,
+    siteNames,
+    combo,
+    combos,
+    cargo,
+    relicBuffs,
+    collectionBonus,
+    haulMultiplier,
+    grades,
+    names,
+    prices,
+    loans,
+    drawCount,
+    newLog,
+    normalize,
+    draw,
+    rarity,
+    stats,
+    buy,
+    quote,
+    bonus,
+    create,
+    settle,
+  };
+  if (typeof module === 'object' && module.exports) module.exports = root.Lantern;
+})(globalThis);

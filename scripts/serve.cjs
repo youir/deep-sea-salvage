@@ -15,8 +15,9 @@ const types = {
 // 只开放试玩所需路径。拒绝目录索引、隐藏文件和符号链接指向的其他位置。
 function allowed(url) {
   const route = decodeURIComponent(url.split('?')[0]);
-  if (route === '/' || route === '/index.html') return 'index.html';
-  if (route === '/output/深海打捞探险.html') return route.slice(1);
+  // 三个入口指向同一个真实文件，保持下方对其他符号链接的限制。
+  if (route === '/' || route === '/index.html' || route === '/lantern.html') return 'lantern.html';
+  if (route === '/output/深海打捞探险_暗海夺宝.html') return route.slice(1);
   if (!/^\/(?:src|assets)\//.test(route) || /[\\:\x00]/.test(route)) return null;
   const parts = route.slice(1).split('/');
   if (parts.some(part => !part || part.startsWith('.'))) return null;
@@ -51,7 +52,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 4173);
   const server = createServer();
   server.listen(port, '127.0.0.1', () => {
-    console.log('深海打捞探险  http://127.0.0.1:' + server.address().port + '/');
+    console.log('深海打捞探险 · 暗海夺宝  http://127.0.0.1:' + server.address().port + '/');
   });
 }
 module.exports = { createServer };

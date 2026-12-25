@@ -123,7 +123,7 @@ async function session(browser, mobile, viewport) {
     const epoch = Date.now();
     await page.clock.install({ time: epoch });
     await page.clock.pauseAt(epoch + 60000);
-    await page.goto(pathToFileURL(file).href);
+    await page.goto(pathToFileURL(file).href + '#classic');
     await layout();
     assert.equal((await state()).index, 0);
     assert.equal((await state()).attempts, 0);
@@ -159,7 +159,7 @@ async function session(browser, mobile, viewport) {
     const muted = await soundLabel();
     assert.notEqual(muted, originalSound, '音效按钮应更新状态');
 
-    const columns = [246, 122, 275, 144, 250];
+    const columns = [246, 122, 275, 124, 250];
     for (const [index, x] of columns.entries()) {
       const s = await state();
       assert.equal(s.index, index);
@@ -186,6 +186,11 @@ async function session(browser, mobile, viewport) {
       }
       await press('#drop');
       assert.equal((await state()).phase, 'down');
+      if (index === 4) {
+        await waitFor((p) => p.phase === 'down' && p.y >= 410, '等待通过上门');
+        await press('#port');
+        assert.equal((await state()).shift.dir, -1);
+      }
       const won = await waitFor((p) => p.phase === 'won', '第 ' + (index + 1) + ' 关打捞');
       assert.equal(won.attempts, index === 3 ? 2 : 1);
       await tick(512);
