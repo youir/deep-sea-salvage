@@ -556,11 +556,15 @@
     $('danger').textContent = alert;
     $('danger').classList.toggle('alarm', b.mode === 'chase' || lunging);
     const carryNames = h.train.map((n) => L.cargo[n.kind][0]).join('＋');
+    const speedPct = Math.round((game.speed() / s.power.speed) * 100);
+    const heavyTag = cargo && speedPct < 100 ? ' · ' + speedPct + '%速' : '';
     $('load').textContent =
       (cargo ? carryNames + ' · ' : '空舱 · ') +
       game.value() +
       ' 金币' +
-      (mul > 1 ? ' ×' + mul.toFixed(2) : '');
+      (mul > 1 ? ' ×' + mul.toFixed(2) : '') +
+      heavyTag;
+    $('load').classList.toggle('heavy', cargo > 0 && speedPct <= 65);
     $('hint').textContent = help;
     $('shoot').textContent = (lunging ? '打断 ×' : prime ? '强击 ×' : '鱼枪 ×') + s.ammo;
     $('shoot').classList.toggle('gold', lunging && s.ammo > 0);

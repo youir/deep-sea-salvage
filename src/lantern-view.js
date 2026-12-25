@@ -388,6 +388,20 @@
       );
     if (s.boat) sub(ctx, s, 0.4);
     else DiverArt.draw(ctx, s);
+    // 连拖重负时在潜水员身后冒出密集费力气泡，强化沉重拖拽体感。
+    if (s.moving && h.train.length >= 2) {
+      const count = min(10, h.train.length * 3);
+      ctx.save();
+      for (let i = 0; i < count; i++) {
+        const f = (s.t * 2.4 + i * 0.37) % 1;
+        const bx = round(s.x - cos(s.angle) * (14 + f * 26) + sin(s.t * 9 + i * 3) * 6);
+        const by = round(s.y - sin(s.angle) * (14 + f * 26) - f * 14);
+        ctx.globalAlpha = 0.78 * (1 - f);
+        ctx.fillStyle = i % 2 ? '#c4fff8' : '#7ae7f0';
+        ctx.fillRect(bx, by, 3, 3);
+      }
+      ctx.restore();
+    }
     ctx.restore();
     dangerVignette(s);
     depthRail(s, camY);

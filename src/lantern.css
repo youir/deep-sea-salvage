@@ -550,6 +550,9 @@ dialog .cap {
 #load {
   color: var(--gold);
 }
+#load.heavy {
+  color: #ff9c63;
+}
 #danger {
   color: var(--ice);
 }

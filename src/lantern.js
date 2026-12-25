@@ -174,7 +174,7 @@
       light: [164, 212, 260, 310, 360][l.lamp] + bonus(log, 'lamp') + col.light,
       health: (boat ? 5 : 3) + [0, 1, 2, 3][l.guard] + bonus(log, 'guard') + col.health,
       reach: (boat ? 34 : 28) + [0, 6, 13, 22][l.net] + bonus(log, 'net'),
-      drag: max(0.065, (boat ? 0.085 : 0.175) - [0, 0.02, 0.04, 0.06][l.net]),
+      drag: max(0.08, (boat ? 0.16 : 0.34) - [0, 0.04, 0.08, 0.12][l.net]),
     };
   }
   function normalize(v) {
