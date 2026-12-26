@@ -154,13 +154,16 @@ async function first({ page, tap, go, state, reload, tick, layout }) {
   await tick(1700);
   const done = await state();
   assert.equal(done.panel, 'result');
-  assert.equal(done.log.coins, 28);
+  assert.equal(done.log.coins, 20);
   assert.equal(done.log.clears, 1);
   await layout();
   await tap('#back');
   const secondDeal = (await tap('#draw')).log.bundle;
   assert.equal(secondDeal.cards.length, 1);
+  assert.equal(await page.locator('.bundle-bar').count(), 1);
+  await tap('#toggleBundle');
   assert.equal(await page.locator('.cards.single').count(), 1);
+  await tap('#toggleBundle');
   await layout();
   await tap('#store');
   const bought = await tap('[data-buy=tank]');
@@ -168,7 +171,7 @@ async function first({ page, tap, go, state, reload, tick, layout }) {
   assert.equal(bought.log.levels.tank, 1);
   assert.deepEqual((await reload()).log.bundle, bought.log.bundle);
   assert.equal((await tap('#dive')).run.power.oxygen, L.stats(bought.log).oxygen);
-  console.log('自然抽装 · 带回黄铜匣 28，买氧气瓶剩 0，退款或重抽均未发生');
+  console.log('自然抽装 · 带回黄铜匣 20，买氧气瓶剩 0，退款或重抽均未发生');
 }
 async function touch({ page, tick, state, tap, layout, reload, go }) {
   const a = await tap('#dive'),
@@ -354,12 +357,12 @@ async function decoy({ page, tap, tick, go, state, reload, layout }) {
   const resumed = await reload();
   assert.equal(resumed.run.cuts, 1);
   assert.ok(resumed.run.hunt.bait.fake);
-  assert.equal(await page.locator('#cut').textContent(), '抛箱 −28');
+  assert.equal(await page.locator('#cut').textContent(), '抛箱 −20');
   await tap('#return');
   await tick(2000);
   const done = await state();
   assert.equal(done.panel, 'result');
-  assert.equal(done.receipt.income, 28);
+  assert.equal(done.receipt.income, 20);
 }
 (async () => {
   const browser = await chromium.launch();

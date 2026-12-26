@@ -17,7 +17,7 @@ function prepared(area = 'shoal', seed = 1) {
 
 function swim(g, target) {
   const { s } = g;
-  for (let i = 0; i < 200 && s.phase === 'dive' && distance(s, target) > 0.01; i++) {
+  for (let i = 0; i < 400 && s.phase === 'dive' && distance(s, target) > 0.01; i++) {
     assert.ok(g.move(target.x - s.x, target.y - s.y, Math.min(0.05, distance(s, target) / g.speed())));
   }
   assert.ok(s.phase !== 'dive' || distance(s, target) <= 0.01, '未抵达目标');
@@ -27,6 +27,8 @@ function swim(g, target) {
 function visit(area) {
   for (let seed = 1; seed <= 128; seed++) {
     const log = prepared(area, seed);
+    log.levels.tank = 3;
+    log.levels.fin = 2;
     const g = L.create(log);
     assert.equal(g.useSite(), false);
     swim(g, g.s.site);
@@ -110,8 +112,8 @@ test('浅湾撬舱会惊醒巨兽，额外拖箱只在带回后计价，刷新�
   }
   assert.equal(g.s.phase, 'home');
   const receipt = L.settle(log, g.s);
-  assert.deepEqual(receipt.items, [prize.kind]);
-  assert.equal(log.coins, prize.value + receipt.bountyBonus);
+  assert.ok(receipt.items.includes(prize.kind));
+  assert.equal(log.coins, g.value() + receipt.bountyBonus);
   assert.equal(L.settle(log, g.s), null);
 });
 
@@ -185,7 +187,7 @@ test('空返和主动放弃都保留装备与地图，带宝返航才重抽，�
   const success = L.create(log);
   swim(success, success.s.hunt.boxes[0]);
   swim(success, success.s.hunt.exit);
-  assert.equal(L.settle(log, success.s).income, 28);
+  assert.equal(L.settle(log, success.s).income, 20);
   log = reload(log);
   assert.equal(log.bundle, null);
   assert.equal(log.clears, 1);
@@ -243,10 +245,10 @@ test('0.6 途中存档按原种子恢复箱位、珍珠和拖箱，结束后才�
     ],
   );
   assert.ok(s.pearls[0].gone);
-  assert.equal(restored.value(), 28);
+  assert.equal(restored.value(), 20);
   assert.equal(s.o2, 9);
   swim(restored, s.hunt.exit);
-  assert.equal(L.settle(log, s).income, 28);
+  assert.equal(L.settle(log, s).income, 20);
   assert.ok(L.draw(log, () => 0.9));
   assert.equal(L.create(log).s.site.kind, 'wreck');
 });

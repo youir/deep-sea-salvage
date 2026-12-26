@@ -139,6 +139,24 @@
       '</div>'
     );
   }
+  let bundleOpen = false;
+  function bundleBar() {
+    const hand = log.bundle.cards;
+    const summary = hand
+      .map(({ id, rank }) => {
+        const [name, label, values] = L.loans[id];
+        return L.grades[rank] + '·' + name + '(' + label + '+' + values[rank] + (id === 'tank' ? 's' : '') + ')';
+      })
+      .join(' / ');
+    return (
+      '<div class="bundle-bar"><div><b>本潜补给已就位</b><small>' +
+      summary +
+      '</small></div>' +
+      btn('toggleBundle', bundleOpen ? '收起' : '展开', 'link pill') +
+      '</div>' +
+      (bundleOpen ? tiles() : '')
+    );
+  }
   function dock(deal = false) {
     game = null;
     close();
@@ -155,11 +173,11 @@
     const gadgetInfo = log.gadget && L.gadgets[log.gadget] ? ' · 携带 ' + L.gadgets[log.gadget].name : '';
     const hint =
       log.unlocked === 0
-        ? '带回罗盘解锁 120m 熔火神庙'
+        ? '带回罗盘解锁 160m 熔火神庙'
         : log.unlocked === 1
-          ? '神庙带回金玺/金面解锁 180m 冰渊'
+          ? '神庙带回金玺/金面解锁 240m 冰渊'
           : log.unlocked === 2
-            ? '冰渊带回金面/圣灯解锁 260m 海沟'
+            ? '冰渊带回金面/圣灯解锁 360m 海沟'
             : log.collection.length === totalRelics
               ? '宝物图鉴 5/5 · 全属性已激活'
               : '图鉴共鸣 ' + log.collection.length + '/' + totalRelics;
@@ -168,15 +186,17 @@
       (log.trips + 1) +
       ' 潜</span>' +
       btn('bounties', '悬赏', 'link pill') +
-      btn('vault', '宝物 ' + log.collection.length + '/' + totalRelics, 'link pill') +
+      btn('vault', '宝箱图鉴 ' + log.collection.length + '/' + totalRelics, 'link pill') +
       coins(log.coins) +
       '</div>' +
-      '<div class="line"><h2>' +
-      (ready ? '本潜补给已就位' : nextCount === 3 ? '首次出航 · 三连补给' : '出航补给 · 单箱抽取') +
-      '</h2>' +
-      btn('odds', '规则概率', 'link') +
-      '</div>' +
-      tiles() +
+      (ready
+        ? bundleBar()
+        : '<div class="line"><h2>' +
+          (nextCount === 3 ? '首次出航 · 三连补给' : '出航补给 · 单箱抽取') +
+          '</h2>' +
+          btn('odds', '规则概率', 'link') +
+          '</div>' +
+          tiles()) +
       '<div class="subline' +
       (skill ? ' combo' : '') +
       '">' +
@@ -365,17 +385,11 @@
     );
   }
   function vault() {
-    const where = {
-      plain: '浅湾即可打捞',
-      signal: '浅湾中层 · 带回解锁熔火神庙',
-      royal: '浅湾密舱 / 熔火神庙 · 解锁冰渊',
-      hidden: '深处隐藏箱 · 冰渊带回解锁海沟',
-      abyss: '幽光冰渊深处 / 无尽海沟限定',
-    };
     const rows = Object.keys(L.cargo)
       .map((k) => {
         const [name, base] = L.cargo[k];
         const buff = L.relicBuffs[k].text;
+        const info = L.chestLoot[k];
         const got = log.collection.includes(k);
         return (
           '<div class="product' +
@@ -383,11 +397,15 @@
           '">' +
           (got ? icon(k) : '<div class="qmark">?</div>') +
           '<div><b>' +
-          (got ? name : '未发现宝物') +
+          (got ? name : '未发现宝箱') +
           ' · 基础 ' +
           base +
-          ' 金币</b><small>' +
-          (got ? '已永久生效：' + buff : '首次带回永久激活：' + buff + '（' + where[k] + '）') +
+          ' 金币</b><small>可开出：' +
+          info.drops.join(' / ') +
+          '</small><small>' +
+          (got ? '已永久生效：' + buff : '首带永久激活：' + buff) +
+          ' · ' +
+          info.traits +
           '</small></div><span class="tag' +
           (got ? ' on' : '') +
           '">' +
@@ -406,9 +424,9 @@
       ' 潜</div>';
     popup(
       'vault',
-      '打捞宝物与图鉴',
+      '宝箱可开出与图鉴',
       recordBar +
-        '<p class="cap">带回港自动兑换金币（去商店买永久升级）；每种宝物首次带回永久加属性。</p><div class="shop">' +
+        '<p class="cap">带回宝箱自动开箱鉴定换金币，首次带回永久激活对应属性。</p><div class="shop">' +
         rows +
         '</div>' +
         btn('back', '回船坞', 'gold full'),
@@ -476,7 +494,9 @@
   }
   function result() {
     const r = receipt;
-    const loot = r.items.map((k) => '<span>' + icon(k) + L.cargo[k][0] + '</span>').join('');
+    const loot = (r.openedDrops?.length ? r.openedDrops : r.items.map((k) => ({ kind: k, relicName: L.cargo[k][0], value: L.cargo[k][1] })))
+      .map((d) => '<span>' + icon(d.kind) + d.relicName + '<small>+' + d.value + '金</small></span>')
+      .join('');
     const relicLine = r.newRelics?.length
       ? '<p class="buff-note">图鉴激活！永久获得 ' +
         r.newRelics.map((k) => L.cargo[k][0] + '（' + L.relicBuffs[k].text + '）').join(' · ') +
@@ -669,6 +689,8 @@
       lunging,
       s.gadgetUsed,
       s.power.canCycle,
+      s.shardsGot,
+      s.highPressure,
       h.train.at(-1)?.id,
     ].join('/');
     if (lastHud === str) return;
@@ -681,7 +703,8 @@
       gBtn.className = 'gold';
     }
     $('cycleBtn').hidden = !(s.power.canCycle && cargo >= 2);
-    $('place').textContent = L.rooms[log.area] + ' · ' + depth + 'm/' + s.maxDepth + 'm';
+    $('place').textContent =
+      L.rooms[log.area] + ' · ' + depth + 'm/' + s.maxDepth + 'm' + (s.shardsGot ? ' · 黑匣 ' + s.shardsGot + '/3' : '');
     const action = $('siteAction');
     action.hidden = !nearby;
     if (nearby) {
@@ -693,7 +716,7 @@
       }[s.site.kind];
     }
     $('hp').textContent = '生命 ' + s.hp + '/' + s.power.health;
-    $('oxygen').textContent = oxygen;
+    $('oxygen').textContent = oxygen + (s.highPressure ? ' 高压' : '');
     $('tube').firstElementChild.style.width = (100 * s.o2) / s.power.oxygen + '%';
     $('tube').parentElement.classList.toggle('low', low);
     $('danger').textContent = alert;
@@ -738,10 +761,14 @@
     play('ui');
     if (id === 'draw') {
       if (L.draw(log)) {
+        bundleOpen = false;
         save();
         dock(true);
         play(log.bundle.cards.some((c) => c.rank >= 3) ? 'win' : 'secret');
       }
+    } else if (id === 'toggleBundle') {
+      bundleOpen = !bundleOpen;
+      dock();
     } else if (id === 'dive' && log.bundle && !game) launch();
     else if (id === 'store') shop('', 'perm');
     else if (id === 'tabPerm') shop('', 'perm');

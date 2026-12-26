@@ -258,6 +258,32 @@ button.link.pill {
   background: #0d4548;
   border: 1px solid #3cc8b4;
 }
+.bundle-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  padding: 0.5em 0.7em;
+  background: linear-gradient(165deg, #0d2e44, #071b31);
+  border: 1px solid #398092;
+  border-radius: 4px;
+}
+.bundle-bar div {
+  min-width: 0;
+}
+.bundle-bar b {
+  display: block;
+  font-size: 0.92em;
+  color: #ffe891;
+}
+.bundle-bar small {
+  display: block;
+  font-size: 0.74em;
+  color: #b7e5f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -79,14 +79,19 @@
     for (const c of h.currents || []) {
       for (let y = c.y1 + 20; y < c.y2; y += 64) spot(f, c.x, y, 42, '0,0,0', 0.45);
     }
-    spot(
-      f,
-      b.x,
-      b.y,
-      b.lunge > 0 || b.lungeRun > 0 ? 150 : 120,
-      '0,0,0',
-      s.sonarLeft > 0 ? 1 : b.mode === 'sleep' ? 0.4 : b.mode === 'watch' ? 0.72 : 1,
-    );
+    for (const sh of h.shards || []) {
+      if (!sh.gone) spot(f, sh.x, sh.y, s.sonarLeft > 0 ? 64 : 30, '0,0,0', s.sonarLeft > 0 ? 0.9 : 0.45);
+    }
+    for (const bs of h.beasts || [b]) {
+      spot(
+        f,
+        bs.x,
+        bs.y,
+        bs.lunge > 0 || bs.lungeRun > 0 ? 150 : 120,
+        '0,0,0',
+        s.sonarLeft > 0 ? 1 : bs.mode === 'sleep' ? 0.4 : bs.mode === 'watch' ? 0.72 : 1,
+      );
+    }
     f.translate(s.x, s.y);
     f.rotate(s.angle);
     const r = s.power.light;
@@ -300,13 +305,12 @@
         ctx.restore();
       }
     }
-    if (h.mimic && !h.mimic.dead) {
-      const m = h.mimic;
+    for (const m of h.mimics || (h.mimic ? [h.mimic] : [])) {
+      if (m.dead) continue;
       ctx.save();
       ctx.translate(round(m.x), round(m.y));
       TowArt.chest(ctx, 'hidden', 44);
       if (m.revealed) {
-        // 露出猩红獠牙与发光鬼眼
         ctx.fillStyle = '#2a0514';
         ctx.fillRect(-10, -2, 20, 8);
         ctx.fillStyle = '#fff5e6';
@@ -317,7 +321,10 @@
       }
       ctx.restore();
     }
-    HuntArt.draw(ctx, s);
+    // 绘制全部灯笼巨兽（中深海双巨兽夹击）
+    for (const bs of h.beasts || [b]) {
+      HuntArt.draw(ctx, { ...s, hunt: { ...h, beast: bs } });
+    }
     ctx.restore();
     light(s, camX, camY);
     ctx.save();
@@ -400,6 +407,19 @@
         ctx.fillStyle = '#d0ffff';
         ctx.fillRect(p.x - 2, y - 3, 3, 2);
       }
+    // 绘制暗海黑匣碎片（闪烁金色菱形，集齐 3 枚触发全图显宝+满弹）
+    for (const sh of h.shards || []) {
+      if (sh.gone) continue;
+      const sy = round(sh.y + sin(s.t * 3.5 + sh.id * 2) * 3);
+      spot(ctx, sh.x, sy, 22, '255,222,96', 0.32);
+      ctx.fillStyle = '#07152e';
+      ctx.fillRect(sh.x - 6, sy - 6, 12, 12);
+      ctx.fillStyle = '#ffcf48';
+      ctx.fillRect(sh.x - 4, sy - 4, 8, 8);
+      ctx.fillStyle = '#fff9c4';
+      ctx.fillRect(sh.x - 2, sy - 2, 4, 4);
+      if (hypot(sh.x - s.x, sh.y - s.y) < 150 || s.sonarLeft > 0) label('黑匣碎片', sh.x, sy - 16, '#ffe885');
+    }
     TowArt.exit(ctx, s);
     if (goal) {
       ctx.save();
@@ -460,66 +480,67 @@
       ctx.setLineDash([]);
       ctx.restore();
     }
-    if (b.hitAt != null && s.t - b.hitAt < 0.18) {
-      const k = 1 - (s.t - b.hitAt) / 0.18;
-      ctx.save();
-      ctx.globalAlpha = k;
-      ctx.strokeStyle = '#fff5a0';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, 20 + (1 - k) * 34, 0, PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-    // 巨兽蓄力扑咬锁定直线预警轨（不再乱转，玩家可横向闪避或打断）
-    if (b.lunge > 0 && b.mode === 'chase') {
-      const tx = b.x + cos(b.lungeAngle) * 105,
-        ty = b.y + sin(b.lungeAngle) * 105;
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 76, 76, 0.85)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([7, 5]);
-      ctx.beginPath();
-      ctx.moveTo(b.x, b.y);
-      ctx.lineTo(tx, ty);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#ff4b5c';
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, max(22, 66 - b.lunge * 42), 0, PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      label('锁定扑咬! 闪避或开枪', b.x, b.y - 68, '#ff7878');
-    } else if (b.rest > 0 && b.mode === 'chase') {
-      label('扑空喘息', b.x, b.y - 64, '#9affff');
-    }
-    if (b.mode === 'chase' || b.mode === 'watch') {
-      ctx.fillStyle = '#080d22';
-      ctx.fillRect(b.x - 32, b.y - 51, 64, 8);
-      ctx.fillStyle = b.lunge > 0 ? '#ff3a4e' : '#ff8053';
-      ctx.fillRect(b.x - 30, b.y - 49, (60 * b.armor) / b.maxArmor, 4);
-      if (b.mode === 'chase' && b.lunge <= 0) label('!', b.x, b.y - 55, '#ff9292');
-    }
-    if (b.frozen) {
-      for (let i = 0; i < 8; i++) {
-        const a = (i * PI) / 4 + 0.15;
-        const x = round(b.x + cos(a) * 51),
-          y = round(b.y + sin(a) * 37);
-        ctx.fillStyle = i % 2 ? '#80f5fc' : '#d6ffff';
-        ctx.fillRect(x - 3, y - 1, 7, 2);
-        ctx.fillRect(x - 1, y - 4, 2, 8);
+    for (const bs of h.beasts || [b]) {
+      if (bs.hitAt != null && s.t - bs.hitAt < 0.18) {
+        const k = 1 - (s.t - bs.hitAt) / 0.18;
+        ctx.save();
+        ctx.globalAlpha = k;
+        ctx.strokeStyle = '#fff5a0';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(bs.x, bs.y, 20 + (1 - k) * 34, 0, PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
+      if (bs.lunge > 0 && bs.mode === 'chase') {
+        const tx = bs.x + cos(bs.lungeAngle) * 105,
+          ty = bs.y + sin(bs.lungeAngle) * 105;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 76, 76, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(bs.x, bs.y);
+        ctx.lineTo(tx, ty);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#ff4b5c';
+        ctx.beginPath();
+        ctx.arc(bs.x, bs.y, max(20, 58 - bs.lunge * 38), 0, PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        label('锁定扑咬! 闪避或开枪', bs.x, bs.y - 58, '#ff7878');
+      } else if (bs.rest > 0 && bs.mode === 'chase') {
+        label('扑空喘息', bs.x, bs.y - 54, '#9affff');
+      }
+      if (bs.mode === 'chase' || bs.mode === 'watch') {
+        ctx.fillStyle = '#080d22';
+        ctx.fillRect(bs.x - 28, bs.y - 44, 56, 8);
+        ctx.fillStyle = bs.lunge > 0 ? '#ff3a4e' : '#ff8053';
+        ctx.fillRect(bs.x - 26, bs.y - 42, (52 * bs.armor) / bs.maxArmor, 4);
+        if (bs.mode === 'chase' && bs.lunge <= 0) label('!', bs.x, bs.y - 48, '#ff9292');
+      }
+      if (bs.frozen) {
+        for (let i = 0; i < 8; i++) {
+          const a = (i * PI) / 4 + 0.15;
+          const x = round(bs.x + cos(a) * 44),
+            y = round(bs.y + sin(a) * 32);
+          ctx.fillStyle = i % 2 ? '#80f5fc' : '#d6ffff';
+          ctx.fillRect(x - 3, y - 1, 7, 2);
+          ctx.fillRect(x - 1, y - 4, 2, 8);
+        }
+      }
+      if (h.delay > 0)
+        label(
+          (bs.frozen ? '冰冻 ' : h.bait ? (h.bait.fake ? '假饵 ' : '诱饵 ') : '眩晕 ') +
+            h.delay.toFixed(1) +
+            's',
+          bs.x,
+          bs.y - 34,
+          '#9affff',
+        );
     }
-    if (h.delay > 0)
-      label(
-        (b.frozen ? '冰冻 ' : h.bait ? (h.bait.fake ? '假饵 ' : '诱饵 ') : '眩晕 ') +
-          h.delay.toFixed(1) +
-          's',
-        b.x,
-        b.y - 40,
-        '#9affff',
-      );
     if (s.boat) sub(ctx, s, 0.4);
     else DiverArt.draw(ctx, s);
     // 连拖重负时在潜水员身后冒出密集费力气泡，强化沉重拖拽体感。

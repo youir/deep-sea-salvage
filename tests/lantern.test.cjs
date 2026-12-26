@@ -556,9 +556,9 @@ test('贝甲片搭配磁吸钩可用一次假饵，读档不重置，第二次�
   const g = L.create(log);
   assert.equal(g.cut(), false);
   swim(g, g.s.hunt.boxes[0]);
-  assert.equal(g.value(), 28);
+  assert.equal(g.value(), 20);
   assert.ok(g.cut());
-  assert.equal(g.value(), 28);
+  assert.equal(g.value(), 20);
   assert.equal(g.s.hunt.bait.fake, true);
   assert.ok(distance(g.s.hunt.train[0], g.s.hunt.bait) > 30);
   const other = L.create(reload(log, g.s));
@@ -585,7 +585,7 @@ test('5000 次新档直游灯下第一箱再返港，普通装备也能避开巨
     swim(g, g.s.hunt.boxes[0]);
     swim(g, g.s.hunt.exit);
     assert.equal(g.s.phase, 'home', 'seed=' + log.bundle.seed);
-    assert.equal(L.settle(log, g.s).income, 28);
+    assert.equal(L.settle(log, g.s).income, 20);
   }
 });
 
@@ -601,7 +601,7 @@ test('首次开箱给 3 件，后续每潜只给 1 件，打捞图鉴永久涨�
   swim(g1, g1.s.hunt.boxes[0]);
   swim(g1, g1.s.hunt.exit);
   const r1 = L.settle(log, g1.s);
-  assert.equal(r1.income, 28);
+  assert.equal(r1.income, 20);
   assert.deepEqual(r1.newRelics, ['plain']);
   // 图鉴激活黄铜匣：永久氧气 +2s
   assert.equal(L.stats(log).oxygen, baseO2 + 2);
@@ -612,9 +612,9 @@ test('首次开箱给 3 件，后续每潜只给 1 件，打捞图鉴永久涨�
   assert.ok(L.combo(log));
   // 连拖倍率验证
   assert.equal(L.haulMultiplier(1), 1);
-  assert.equal(L.haulMultiplier(2), 1.1);
-  assert.equal(L.haulMultiplier(3), 1.22);
-  assert.equal(L.haulMultiplier(4), 1.38);
+  assert.equal(L.haulMultiplier(2), 1.08);
+  assert.equal(L.haulMultiplier(3), 1.18);
+  assert.equal(L.haulMultiplier(4), 1.3);
   // 旧档无 drafts 字段但已有 clears > 0，迁移后不再重给 3 箱
   const legacy = L.normalize({ coins: 100, clears: 2, trips: 3, levels: { gun: 1 } });
   assert.equal(L.drawCount(legacy), 1);
@@ -709,8 +709,8 @@ test('船坞悬赏达成自动发赏金并刷新，连拖>=2箱缺氧触发濒�
   const r = L.settle(log, g.s);
   assert.equal(r.clearedBounties.length, 1);
   assert.equal(r.clearedBounties[0].id, 'pacifist');
-  assert.equal(r.bountyBonus, 24);
-  assert.equal(r.income, 28 + 24);
+  assert.equal(r.bountyBonus, 16);
+  assert.equal(r.income, 20 + 16);
   assert.ok(!log.bounties.includes('pacifist'), '完成的悬赏应自动刷新');
   assert.equal(log.bounties.length, 2);
 
@@ -725,7 +725,7 @@ test('船坞悬赏达成自动发赏金并刷新，连拖>=2箱缺氧触发濒�
   const r2 = L.settle(log2, g2.s);
   assert.equal(r2.salvaged, true);
   assert.equal(r2.items.length, 1);
-  assert.equal(r2.income, 28);
+  assert.equal(r2.income, 20);
 });
 
 test('1.0 拖缆功能箱：爆破箱断尾反杀长晕、重宝箱加倍负重、易碎箱受击碎裂降价', () => {
@@ -761,19 +761,20 @@ test('1.0 拖缆功能箱：爆破箱断尾反杀长晕、重宝箱加倍负重�
 
 test('1.1 黑市主动道具、重铸骰、涡轮绞盘一键调尾与 2D 辽阔海域', () => {
   const log = prepared();
-  log.coins = 300;
+  log.coins = 600;
   log.clears = 4;
   // 黑市重铸骰：扣费且保留地图种子
   const oldSeed = log.bundle.seed;
-  assert.equal(L.rerollCost(log), 20);
+  assert.equal(L.rerollCost(log), 55);
   assert.ok(L.reroll(log, () => 0.2));
   assert.equal(log.bundle.seed, oldSeed);
-  assert.equal(L.rerollCost(log), 40);
+  assert.equal(L.rerollCost(log), 110);
   // 购买涡轮绞盘 + 黑市声纳脉冲
   assert.ok(L.buy(log, 'winch'));
   assert.ok(L.buyGadget(log, 'sonar'));
   const g = L.create(log);
-  assert.equal(g.s.worldW, 680);
+  assert.equal(g.s.worldW, 920);
+  assert.equal(g.s.hunt.shards.length, 3);
   assert.ok(g.useGadget());
   assert.equal(g.s.sonarLeft, 6);
   assert.equal(g.s.seen.length, g.s.hunt.boxes.length);
@@ -782,4 +783,8 @@ test('1.1 黑市主动道具、重铸骰、涡轮绞盘一键调尾与 2D 辽阔
   const tailBefore = g.s.hunt.train.at(-1).id;
   assert.ok(g.cycle());
   assert.notEqual(g.s.hunt.train.at(-1).id, tailBefore);
+  // 中深海双巨兽夹击验证
+  log.area = 'vent';
+  log.unlocked = 1;
+  assert.equal(L.create(log).s.hunt.beasts.length, 2);
 });
